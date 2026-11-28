@@ -47,21 +47,39 @@ fun inventoryText(items: List<Livestock>, nome: String): String {
     return sb.toString()
 }
 
+/** Filtro por grupo. "Soft" inclui zoanthus e palythoa (sao softs); "Zoa/Paly" mostra so eles. */
+internal fun filtroDoAquario(l: Livestock, classe: String): Boolean = when (classe) {
+    "todos" -> true
+    "peixe" -> l.tipo == "peixe"
+    "mole" -> l.tipo != "peixe" && (l.categoria == "mole" || l.categoria == "zoa")
+    "outros" -> l.tipo != "peixe" && l.categoria !in listOf("LPS", "SPS", "mole", "zoa")
+    else -> l.tipo != "peixe" && l.categoria == classe
+}
+
+internal val ORDENS_AQUARIO = listOf("nome" to "Nome (A a Z)", "novos" to "Entrada mais nova", "antigos" to "Entrada mais antiga", "quantidade" to "Quantidade")
+
+/** Ordena dentro de cada grupo. Sem data de entrada vai para o fim nas duas ordens por data. */
+internal fun ordenarAquario(lista: List<Livestock>, ordem: String): List<Livestock> {
+    val porNome = compareBy<Livestock, String>(java.text.Collator.getInstance(java.util.Locale("pt", "BR"))) { it.nomePopular }
+    return when (ordem) {
+        "novos" -> lista.sortedWith(compareBy<Livestock> { it.adicionadoEm == null }.thenByDescending { it.adicionadoEm }.then(porNome))
+        "antigos" -> lista.sortedWith(compareBy<Livestock> { it.adicionadoEm == null }.thenBy { it.adicionadoEm }.then(porNome))
+        "quantidade" -> lista.sortedWith(compareByDescending<Livestock> { it.quantidade }.then(porNome))
+        else -> lista.sortedWith(porNome)
+    }
+}
+
 @Composable
 fun AquarioScreen(vm: MainViewModel, nav: Nav) {
     val all by vm.livestock.collectAsStateWithLifecycle()
     val tank by vm.tank.collectAsStateWithLifecycle()
     var status by remember { mutableStateOf("ativo") }
     val ctx = LocalContext.current
-    var classe by remember { mutableStateOf("todos") }
-    val shown = all.filter { it.status == status }.filter {
-        when (classe) {
-            "todos" -> true
-            "peixe" -> it.tipo == "peixe"
-            "outros" -> it.tipo != "peixe" && it.categoria !in listOf("LPS", "SPS", "mole", "zoa")
-            else -> it.categoria == classe
-        }
-    }
+    // filtro e ordem ficam guardados entre uma visita e outra
+    val prefs = remember { ctx.getSharedPreferences("aquario", android.content.Context.MODE_PRIVATE) }
+    var classe by remember { mutableStateOf(prefs.getString("classe", "todos") ?: "todos") }
+    var ordem by remember { mutableStateOf(prefs.getString("ordem", "nome") ?: "nome") }
+    val shown = ordenarAquario(all.filter { it.status == status }.filter { filtroDoAquario(it, classe) }, ordem)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader("Meu Aquário") {
@@ -75,7 +93,13 @@ fun AquarioScreen(vm: MainViewModel, nav: Nav) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ChipRow(STATUSES.map { (v, l) -> v to "$l (${all.filter { it.status == v }.sumOf { x -> x.quantidade }})" }, status) { status = it }
         }
-        ChipRow(listOf("todos" to "Todos", "LPS" to "LPS", "SPS" to "SPS", "mole" to "Soft", "zoa" to "Zoanthus/Palythoa", "peixe" to "Peixes", "outros" to "Outros"), classe) { classe = it }
+        ChipRow(listOf("todos" to "Todos", "LPS" to "LPS", "SPS" to "SPS", "mole" to "Soft (com zoa/paly)", "zoa" to "Zoanthus/Palythoa", "peixe" to "Peixes", "outros" to "Outros"), classe) {
+            classe = it; prefs.edit().putString("classe", it).apply()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Ordenar:", color = Luluco.TextSoft)
+            ChipRow(ORDENS_AQUARIO, ordem) { ordem = it; prefs.edit().putString("ordem", it).apply() }
+        }
         val toReview = shown.count { it.revisar }
         if (toReview > 0) Muted("$toReview itens com selo \"confirmar\": toque para revisar nome, quantidade e local.")
         if (shown.isEmpty()) Muted("Nada aqui.")
@@ -83,7 +107,7 @@ fun AquarioScreen(vm: MainViewModel, nav: Nav) {
             val group = shown.filter { it.tipo == tipo }
             if (group.isNotEmpty()) {
                 SectionTitle("$label (${group.sumOf { it.quantidade }})")
-                group.forEach { l -> LivestockRow(l) { nav.go(Screen.LivestockDetail(l.id)) } }
+                group.forEach { l -> LivestockRow(l, mostrarEntrada = ordem == "novos" || ordem == "antigos") { nav.go(Screen.LivestockDetail(l.id)) } }
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -91,13 +115,14 @@ fun AquarioScreen(vm: MainViewModel, nav: Nav) {
 }
 
 @Composable
-private fun LivestockRow(l: Livestock, onClick: () -> Unit) {
+private fun LivestockRow(l: Livestock, mostrarEntrada: Boolean = false, onClick: () -> Unit) {
     Panel(Modifier.fillMaxWidth().clickable(onClick = onClick), padding = 10.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (l.fotoPath != null) Photo(l.fotoPath, Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)), maxPx = 160)
             Column(Modifier.weight(1f)) {
                 Text((if (l.quantidade != 1) "${l.quantidade}x " else "") + l.nomePopular, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val sub = listOfNotNull(l.nomeCientifico, l.categoria, l.localNoAquario).filter { it.isNotBlank() }.joinToString(" · ")
+                val entrada = if (mostrarEntrada) (l.adicionadoEm?.let { "entrou ${fmtIsoDay(it)}" } ?: "sem data de entrada") else null
+                val sub = listOfNotNull(entrada, l.nomeCientifico, l.categoria, l.localNoAquario).filter { it.isNotBlank() }.joinToString(" · ")
                 if (sub.isNotEmpty()) Muted(sub, maxLines = 1)
             }
             if (l.revisar) Badge("confirmar", Luluco.Coral)

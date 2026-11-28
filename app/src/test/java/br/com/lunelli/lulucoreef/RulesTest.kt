@@ -626,3 +626,23 @@ class MudancaDeHorarioTest {
         assertFalse(naData(dose, "2026-11-25").open)
     }
 }
+
+class AquarioOrdemTest {
+    private fun l(nome: String, cat: String?, data: String?, q: Int = 1, tipo: String = "coral") =
+        br.com.lunelli.lulucoreef.data.Livestock(nome, tipo = tipo, categoria = cat, adicionadoEm = data, quantidade = q)
+    private val lista = listOf(l("Zoa verde", "zoa", "2026-10-01", 12), l("Ácropora", "SPS", null), l("Cogumelo", "mole", "2026-11-20", 3),
+        l("Torch", "LPS", "2026-09-05", 2), l("Palhaço", null, "2026-11-01", 2, "peixe"))
+    private fun nomes(x: List<br.com.lunelli.lulucoreef.data.Livestock>) = x.map { it.nomePopular }
+
+    @org.junit.Test fun softIncluiZoaEZoaSoZoa() {
+        assertEquals(listOf("Zoa verde", "Cogumelo"), nomes(lista.filter { br.com.lunelli.lulucoreef.ui.filtroDoAquario(it, "mole") }))
+        assertEquals(listOf("Zoa verde"), nomes(lista.filter { br.com.lunelli.lulucoreef.ui.filtroDoAquario(it, "zoa") }))
+    }
+
+    @org.junit.Test fun ordens() {
+        assertEquals(listOf("Ácropora", "Cogumelo", "Palhaço", "Torch", "Zoa verde"), nomes(br.com.lunelli.lulucoreef.ui.ordenarAquario(lista, "nome")))
+        assertEquals(listOf("Cogumelo", "Palhaço", "Zoa verde", "Torch", "Ácropora"), nomes(br.com.lunelli.lulucoreef.ui.ordenarAquario(lista, "novos")))
+        assertEquals(listOf("Torch", "Zoa verde", "Palhaço", "Cogumelo", "Ácropora"), nomes(br.com.lunelli.lulucoreef.ui.ordenarAquario(lista, "antigos")))
+        assertEquals("Zoa verde", nomes(br.com.lunelli.lulucoreef.ui.ordenarAquario(lista, "quantidade")).first())
+    }
+}

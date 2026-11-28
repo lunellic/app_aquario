@@ -595,3 +595,5 @@ button.parar-toque { width: 100%; background: var(--critico); color: #0B0616; ma
 #tocando.hidden { display: none; }
 .tocando-titulo { font-size: 30px; font-weight: 700; color: var(--creme); }
 .tocando-texto { font-size: 16px; color: var(--suave); margin-bottom: 10px; }
+
+.rotulo-chips { align-self: center; margin-right: 2px; }

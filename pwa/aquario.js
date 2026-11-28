@@ -49,6 +49,34 @@ async function salvarLinha(tabela, existente, linha, msg) {
 // ---------------------------------------------------------------- habitantes
 
 let habHistorico = false;
+// filtro e ordem ficam guardados neste iPhone
+const habPref = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (_) { return padrao; } };
+const habGuardar = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* ok */ } };
+let habClasse = habPref('hab_classe', 'todos');
+let habOrdem = habPref('hab_ordem', 'nome');
+const HAB_CLASSES = [['todos', 'Todos'], ['LPS', 'LPS'], ['SPS', 'SPS'], ['mole', 'Soft'], ['zoa', 'Zoa/Paly'], ['peixe', 'Peixes'], ['outros', 'Outros']];
+const HAB_ORDENS = [['nome', 'Nome'], ['novos', 'Mais novos'], ['antigos', 'Mais antigos'], ['quantidade', 'Quantidade']];
+
+/** Mesmo filtro do tablet: Soft inclui zoanthus e palythoa; Zoa/Paly mostra so eles. */
+function habFiltro(h) {
+  if (habClasse === 'todos') return true;
+  if (habClasse === 'peixe') return h.tipo === 'peixe';
+  if (h.tipo === 'peixe') return false;
+  if (habClasse === 'mole') return h.categoria === 'mole' || h.categoria === 'zoa';
+  if (habClasse === 'outros') return !['LPS', 'SPS', 'mole', 'zoa'].includes(h.categoria);
+  return h.categoria === habClasse;
+}
+
+function habOrdenar(lista) {
+  const nome = (a, b) => a.nome_popular.localeCompare(b.nome_popular, 'pt-BR');
+  const semData = (a, b) => (!a.adicionado_em) - (!b.adicionado_em);
+  return [...lista].sort((a, b) => {
+    if (habOrdem === 'novos') return semData(a, b) || (b.adicionado_em || '').localeCompare(a.adicionado_em || '') || nome(a, b);
+    if (habOrdem === 'antigos') return semData(a, b) || (a.adicionado_em || '').localeCompare(b.adicionado_em || '') || nome(a, b);
+    if (habOrdem === 'quantidade') return (b.quantidade || 0) - (a.quantidade || 0) || nome(a, b);
+    return nome(a, b);
+  });
+}
 
 function desenharAquario(caixa) {
   const ativos = dados.habitantes.filter((h) => h.status === 'ativo');
@@ -73,11 +101,22 @@ function desenharAquario(caixa) {
     (v) => { habHistorico = v === 'historico'; desenharMais(); });
   caixa.appendChild(seg);
 
-  const lista = habHistorico ? saiu : ativos;
-  if (!lista.length) { caixa.appendChild(el('div', 'vazio', habHistorico ? 'Ninguém saiu do aquário.' : 'Nenhum habitante cadastrado.')); return; }
+  const filtro = el('div', 'chips');
+  chips(filtro, HAB_CLASSES, habClasse, (v) => { habClasse = v; habGuardar('hab_classe', v); desenharMais(); });
+  caixa.appendChild(filtro);
+  const ordem = el('div', 'chips');
+  ordem.appendChild(el('span', 'sub rotulo-chips', 'Ordenar:'));
+  const oc = el('div', 'chips');
+  chips(oc, HAB_ORDENS, habOrdem, (v) => { habOrdem = v; habGuardar('hab_ordem', v); desenharMais(); });
+  [...oc.childNodes].forEach((b) => ordem.appendChild(b));
+  caixa.appendChild(ordem);
+
+  const lista = (habHistorico ? saiu : ativos).filter(habFiltro);
+  if (!lista.length) { caixa.appendChild(el('div', 'vazio', habHistorico ? 'Ninguém saiu do aquário com esse filtro.' : 'Nenhum habitante com esse filtro.')); return; }
+  const porData = habOrdem === 'novos' || habOrdem === 'antigos';
 
   TIPOS_HAB.forEach(([tipo]) => {
-    const grupo = lista.filter((h) => h.tipo === tipo).sort((a, b) => a.nome_popular.localeCompare(b.nome_popular, 'pt-BR'));
+    const grupo = habOrdenar(lista.filter((h) => h.tipo === tipo));
     if (!grupo.length) return;
     caixa.appendChild(el('h3', null, `${TIPOS_HAB_PLURAL[tipo]} · ${grupo.reduce((a, h) => a + (h.quantidade || 0), 0)}`));
     const l = el('div', 'lista');
@@ -86,7 +125,8 @@ function desenharAquario(caixa) {
       item.appendChild(selo('animal', AREA.animal, 30));
       const c = el('div', 'corpo');
       c.appendChild(el('div', 'titulo', (h.quantidade > 1 ? `${h.quantidade}× ` : '') + h.nome_popular));
-      const sub = [h.nome_cientifico, h.categoria && rotuloDe(CATEGORIAS, h.categoria), h.local_no_aquario].filter(Boolean).join(' · ');
+      const entrada = porData ? (h.adicionado_em ? `entrou ${dataCurta(h.adicionado_em)}` : 'sem data de entrada') : null;
+      const sub = [entrada, h.nome_cientifico, h.categoria && rotuloDe(CATEGORIAS, h.categoria), h.local_no_aquario].filter(Boolean).join(' · ');
       if (sub) c.appendChild(el('div', 'sub', sub));
       if (h.status !== 'ativo') c.appendChild(pilula(h.status === 'morto' ? `morreu ${dataCurta(h.removido_em)}` : `saiu ${dataCurta(h.removido_em)}`, '#8B95A3'));
       else if (h.revisar) c.appendChild(pilula('confirmar dados', ZONA.atencao));
