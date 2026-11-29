@@ -646,3 +646,17 @@ class AquarioOrdemTest {
         assertEquals("Zoa verde", nomes(br.com.lunelli.lulucoreef.ui.ordenarAquario(lista, "quantidade")).first())
     }
 }
+
+class UnicaConcluidaTest {
+    @org.junit.Test fun soUnicaFeitaOuPuladaSaiDasLigadas() {
+        val feita = br.com.lunelli.lulucoreef.data.Routine("Arrumar móvel", id = "a", recorrencia = "unica")
+        val pendente = br.com.lunelli.lulucoreef.data.Routine("Limpar pedra", id = "b", recorrencia = "unica")
+        val diaria = br.com.lunelli.lulucoreef.data.Routine("Goni", id = "c", recorrencia = "diaria")
+        val logs = listOf(
+            br.com.lunelli.lulucoreef.data.RoutineLog("a", 1000, "feito", feitoEm = 2000),
+            br.com.lunelli.lulucoreef.data.RoutineLog("b", 1000, "adiado"),
+            br.com.lunelli.lulucoreef.data.RoutineLog("c", 1000, "feito", feitoEm = 2000),
+        )
+        assertEquals(setOf("a"), br.com.lunelli.lulucoreef.ui.unicasConcluidas(listOf(feita, pendente, diaria), logs).keys)
+    }
+}

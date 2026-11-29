@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import br.com.lunelli.lulucoreef.data.Product
 import br.com.lunelli.lulucoreef.data.Routine
+import br.com.lunelli.lulucoreef.data.RoutineLog
 import br.com.lunelli.lulucoreef.domain.doseFor
 import br.com.lunelli.lulucoreef.domain.formatDose
 import br.com.lunelli.lulucoreef.domain.isInterval
@@ -34,10 +35,16 @@ private val WEEKDAYS = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 
 @Composable
 fun RotinasScreen(vm: MainViewModel, nav: Nav) {
-    val routines by vm.routines.collectAsStateWithLifecycle()
+    val todas by vm.routines.collectAsStateWithLifecycle()
+    val logs by vm.logs.collectAsStateWithLifecycle()
     val products by vm.products.collectAsStateWithLifecycle()
     val tank by vm.tank.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf("rotinas") }
+    // "uma vez so" ja feita ou pulada: saiu da lista de ligadas e vai para Concluidas, embaixo.
+    // Continua ativa no banco para o calendario e o historico mostrarem o dia em que foi feita.
+    val concluidas = remember(todas, logs) { unicasConcluidas(todas, logs) }
+    val routines = todas.filter { it.id !in concluidas }
+    var verConcluidas by remember { mutableStateOf(false) }
     // alteracao de horario em lote: seleciona varias rotinas e escolhe um horario para todas
     var batch by remember { mutableStateOf(false) }
     val picked = remember { mutableStateListOf<String>() }
@@ -82,6 +89,17 @@ fun RotinasScreen(vm: MainViewModel, nav: Nav) {
                         }
                         TextButton(onClick = { nav.go(Screen.RoutineHistory(r.id)) }) { Text("histórico") }
                         Switch(checked = r.ativa, onCheckedChange = { vm.save(r.copy(ativa = it)) })
+                    }
+                }
+            }
+            if (concluidas.isNotEmpty() && !batch) {
+                TextButton(onClick = { verConcluidas = !verConcluidas }) {
+                    Text((if (verConcluidas) "Esconder" else "Mostrar") + " concluídas de uma vez só (${concluidas.size})")
+                }
+                if (verConcluidas) todas.filter { it.id in concluidas }.forEach { r ->
+                    Panel(Modifier.fillMaxWidth().clickable { nav.go(Screen.RoutineHistory(r.id)) }, padding = 10.dp) {
+                        Text(r.titulo, color = Luluco.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Muted(concluidas[r.id].orEmpty())
                     }
                 }
             }
@@ -300,4 +318,16 @@ fun RoutineHistory(vm: MainViewModel, nav: Nav, id: String) {
 val PRODUCT_CATALOG: List<Pair<String, Product>> = br.com.lunelli.lulucoreef.domain.BUFFERS.map { b ->
     "${b.marca} ${b.nome}" to Product(nome = b.nome, marca = b.marca, tipo = "suplemento", doseQuantidade = b.quantidade, doseUnidade = b.unidade, doseBaseLitros = b.litros,
         observacao = "Rótulo: ${numShort(b.quantidade)} ${b.unidade} em ${numShort(b.litros)} L sobe ${numShort(b.sobe)} ${if (b.param == "kh") "dKH" else "ppm"}." + (b.nota?.let { " $it" } ?: ""))
+}
+
+/** Rotinas de uma vez so que ja foram feitas ou puladas, com o texto de quando ("feita em 27/11"). */
+internal fun unicasConcluidas(rotinas: List<Routine>, logs: List<RoutineLog>): Map<String, String> {
+    val unicas = rotinas.filter { it.recorrencia == "unica" }.associateBy { it.id }
+    if (unicas.isEmpty()) return emptyMap()
+    return logs.filter { it.deletedAt == null && it.routineId in unicas && (it.status == "feito" || it.status == "pulado") }
+        .groupBy { it.routineId }
+        .mapValues { (_, ls) ->
+            val l = ls.maxByOrNull { it.updatedAt }!!
+            (if (l.status == "feito") "feita em " else "pulada em ") + fmtDay(l.feitoEm ?: l.updatedAt)
+        }
 }

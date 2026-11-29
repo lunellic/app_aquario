@@ -43,7 +43,11 @@ function desenharRotinas(caixa) {
 
   const todas = dados.rotinasTodas || dados.rotinas;
   const ordem = (a, b) => (ROT_TIPOS.findIndex((t) => t[0] === a.tipo) - ROT_TIPOS.findIndex((t) => t[0] === b.tipo)) || a.titulo.localeCompare(b.titulo, 'pt-BR');
-  [['Ligadas', todas.filter((r) => r.ativa).sort(ordem)], ['Desligadas', todas.filter((r) => !r.ativa).sort(ordem)]].forEach(([nome, lista]) => {
+  // uma vez so ja feita ou pulada: vai para Concluidas (continua ativa para o calendario mostrar o dia)
+  const feitas = dados.unicasFeitas || {};
+  const concl = todas.filter((r) => feitas[r.id]).sort(ordem);
+  const resto = todas.filter((r) => !feitas[r.id]);
+  [['Ligadas', resto.filter((r) => r.ativa).sort(ordem)], ['Desligadas', resto.filter((r) => !r.ativa).sort(ordem)]].forEach(([nome, lista]) => {
     if (!lista.length) return;
     caixa.appendChild(el('h3', null, `${nome} · ${lista.length}`));
     const l = el('div', 'lista');
@@ -61,6 +65,22 @@ function desenharRotinas(caixa) {
     });
     caixa.appendChild(l);
   });
+  if (concl.length) {
+    caixa.appendChild(el('h3', null, `Concluídas (uma vez só) · ${concl.length}`));
+    const l = el('div', 'lista');
+    concl.forEach((r) => {
+      const f = feitas[r.id];
+      const it = el('div', 'item clicavel');
+      const c = el('div', 'corpo');
+      c.appendChild(el('div', 'titulo feito', r.titulo));
+      const quando = f.feito_em || f.updated_at;
+      c.appendChild(el('div', 'sub', `${f.status === 'feito' ? 'feita' : 'pulada'} em ${rotDia(new Date(quando).getTime())}`));
+      it.appendChild(c);
+      it.onclick = () => folhaRotina(r);
+      l.appendChild(it);
+    });
+    caixa.appendChild(l);
+  }
   if (!todas.length) caixa.appendChild(el('div', 'vazio', 'Nenhuma rotina.'));
 }
 

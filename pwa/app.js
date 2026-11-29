@@ -336,6 +336,18 @@ async function carregar() {
   dados.rotinasTodas = rotinas || [];
   dados.rotinas = dados.rotinasTodas.filter((r) => r.ativa);
   dados.logs = logs || [];
+  // "uma vez so" ja feita ou pulada, sem limite de data: a tela de rotinas tira das ligadas
+  const unicas = dados.rotinasTodas.filter((r) => r.recorrencia === 'unica').map((r) => r.id);
+  dados.unicasFeitas = {};
+  if (unicas.length) {
+    try {
+      const fl = await buscar('routine_logs', `deleted_at=is.null&status=in.(feito,pulado)&routine_id=in.(${unicas.join(',')})&select=routine_id,status,feito_em,updated_at`);
+      (fl || []).forEach((l) => {
+        const a = dados.unicasFeitas[l.routine_id];
+        if (!a || new Date(l.updated_at) > new Date(a.updated_at)) dados.unicasFeitas[l.routine_id] = l;
+      });
+    } catch (_) { /* sem a lista, a rotina so aparece como ligada */ }
+  }
   dados.produtosTodos = produtos || [];
   dados.produtos = dados.produtosTodos.filter((p) => p.ativo);
   dados.tpas = tpas || [];
