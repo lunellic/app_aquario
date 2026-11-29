@@ -316,9 +316,9 @@ async function carregar() {
     buscar('tank_config', 'deleted_at=is.null&limit=1'),
     buscar('param_ranges', 'deleted_at=is.null'),
     buscar('water_tests', `deleted_at=is.null&medido_em=gte.${desde}&order=medido_em.desc&limit=400`),
-    buscar('routines', 'deleted_at=is.null&ativa=is.true'),
+    buscar('routines', 'deleted_at=is.null'),
     buscar('routine_logs', `deleted_at=is.null&previsto_para=gte.${iso(new Date(Date.now() - 45 * DIA_MS))}&limit=600`),
-    buscar('products', 'deleted_at=is.null&ativo=is.true&order=nome'),
+    buscar('products', 'deleted_at=is.null&order=nome'),
     buscar('water_changes', `deleted_at=is.null&order=feita_em.desc&limit=20`),
     buscar('dosings', `deleted_at=is.null&order=dosado_em.desc&limit=40`),
     buscar('events', `deleted_at=is.null&order=ocorrido_em.desc&limit=200`),
@@ -332,9 +332,12 @@ async function carregar() {
   dados.ranges = {};
   (ranges || []).forEach((r) => { dados.ranges[r.parametro] = r; });
   dados.testes = testes || [];
-  dados.rotinas = rotinas || [];
+  // todas para a tela de rotinas; o resto do app trabalha so com as ligadas
+  dados.rotinasTodas = rotinas || [];
+  dados.rotinas = dados.rotinasTodas.filter((r) => r.ativa);
   dados.logs = logs || [];
-  dados.produtos = produtos || [];
+  dados.produtosTodos = produtos || [];
+  dados.produtos = dados.produtosTodos.filter((p) => p.ativo);
   dados.tpas = tpas || [];
   dados.doses = doses || [];
   dados.notas = notas || [];

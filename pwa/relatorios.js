@@ -16,6 +16,7 @@ const M_ITENS = [
   ['jornal', 'Jornal', 'nota', () => 'tudo que aconteceu'],
   ['relatorio', 'Relatório', 'graficos', () => 'texto para compartilhar'],
   ['equipamentos', 'Equipamentos', 'manutencao', () => `${dados.equipamentos.filter((e) => e.ativo).length} em uso`],
+  ['rotinas', 'Rotinas', 'painel', () => `${dados.rotinas.length} ligadas`],
   ['produtos', 'Produtos', 'dose', () => `${dados.produtos.length} na lista`],
   ['sal', 'Calculadora de sal', 'tpa', () => 'água nova e corrigir balde'],
   ['relogios', 'Alarmes e timers', 'timer', () => 'tocam no tablet'],
@@ -23,7 +24,7 @@ const M_ITENS = [
 ];
 // o estado da inscricao e assincrono; o menu mostra o ultimo lido e se atualiza quando chega
 let avisosTexto = '...';
-const M_CORES = { agenda: AREA.painel, aquario: AREA.animal, jornal: AREA.jornal, relatorio: AREA.relatorio, equipamentos: AREA.equip, produtos: AREA.dose, sal: AREA.calc, avisos: AREA.ajustes, relogios: AREA.tpa };
+const M_CORES = { agenda: AREA.painel, aquario: AREA.animal, jornal: AREA.jornal, relatorio: AREA.relatorio, equipamentos: AREA.equip, produtos: AREA.dose, sal: AREA.calc, avisos: AREA.ajustes, relogios: AREA.tpa, rotinas: AREA.painel };
 const SECOES = [
   ['resumo', 'Resumo'], ['testes', 'Testes'], ['consumo', 'Consumo'], ['tpas', 'TPAs'],
   ['produtos', 'Produtos usados'], ['rotinas', 'Rotinas e manutenção'], ['notas', 'Notas e saúde'],
@@ -65,6 +66,7 @@ function desenharMais() {
   else if (mAba === 'sal') desenharSal(caixa);
   else if (mAba === 'avisos') desenharAvisos(caixa);
   else if (mAba === 'relogios') desenharRelogios(caixa);
+  else if (mAba === 'rotinas') desenharRotinas(caixa);
   else oRelatorio(caixa);
 }
 

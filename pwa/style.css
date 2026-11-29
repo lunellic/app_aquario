@@ -585,7 +585,7 @@ h3.sec { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color:
 .linha-sec h3.sec { margin-bottom: 8px; }
 label.linha-chave { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--creme); }
 label.linha-chave input { width: 22px; height: 22px; accent-color: var(--pool); }
-input[type=time] {
+input[type=time], .campo select {
   background: var(--solido); border: 1px solid var(--borda); border-radius: 12px; color: var(--creme);
   padding: 13px 14px; width: 100%; -webkit-appearance: none; appearance: none; min-height: 48px;
 }
