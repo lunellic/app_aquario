@@ -137,37 +137,20 @@ fun VitrineScreen(vm: MainViewModel) {
                     // Com ate quatro parametros eles descem para o meio da altura que sobra; com NO3
                     // ou PO4 ligados (cinco ou seis) precisam do espaco todo e voltam a encostar em cima.
                     if (shown.isNotEmpty()) Column(Modifier.weight(1f).clipToBounds(),
-                        verticalArrangement = if (shown.size <= 4) Arrangement.spacedBy(22.dp, Alignment.CenterVertically) else Arrangement.spacedBy(14.dp)) {
+                        verticalArrangement = if (shown.size <= 4) Arrangement.spacedBy(22.dp, Alignment.CenterVertically) else Arrangement.spacedBy(10.dp)) {
                         shown.chunked(2).forEach { linha ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp)) {
                                 linha.forEach { p ->
                                     val last = tests.latestOf(p)
                                     val r = ranges[p]
                                     val serie = remember(tests, p) { tests.filter { it.parametro == p }.sortedBy { it.medidoEm }.takeLast(12).map { it.medidoEm to it.valor } }
-                                    VParam(Modifier.weight(1f), p, last?.valor, last?.medidoEm, r, serie, now)
+                                    VParam(Modifier.weight(1f), p, last?.valor, last?.medidoEm, r, serie, now, compacto = shown.size > 4)
                                 }
                                 // linha de um item so (5 ou 1 parametro escolhido): nao esticar o card
                                 if (linha.size == 1) Spacer(Modifier.weight(1f))
                             }
                         }
                     } else Spacer(Modifier.weight(1f))
-                    // Dois avisos, e o resto vira contagem. Com quatro, o bloco crescia para
-                    // baixo e cobria a segunda linha de parametros: os numeros saiam cortados
-                    // pela metade. Aviso que esconde a medicao nao esta avisando nada.
-                    if (alertas.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        alertas.take(2).forEach { a ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(statusColor(a.severity)))
-                                Spacer(Modifier.width(10.dp))
-                                Text(a.fato, fontSize = 15.sp, color = Luluco.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                        val resto = alertas.size - 2
-                        if (resto > 0) Text(
-                            if (resto == 1) "e mais 1 aviso" else "e mais $resto avisos",
-                            fontSize = 13.sp, color = Luluco.TextFaint, modifier = Modifier.padding(start = 17.dp),
-                        )
-                    }
                 }
                 // direita: hoje e proximos, em lista com linhas finas
                 Column(Modifier.width(300.dp).fillMaxHeight().padding(start = 24.dp)) {
@@ -201,6 +184,25 @@ fun VitrineScreen(vm: MainViewModel) {
                         }
                     }
                   }
+                  // Avisos embaixo da agenda: na esquerda eles roubavam a altura dos parametros e,
+                  // com NO3 e PO4 ligados, a ultima linha perdia o grafico e a barra da faixa.
+                  // Dois avisos, em ate duas linhas cada; o resto vira contagem.
+                  if (alertas.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                      HorizontalDivider(color = Luluco.Divider, thickness = 1.dp)
+                      Spacer(Modifier.height(2.dp))
+                      alertas.take(2).forEach { a ->
+                          Row(verticalAlignment = Alignment.Top) {
+                              Box(Modifier.padding(top = 5.dp).size(7.dp).clip(CircleShape).background(statusColor(a.severity)))
+                              Spacer(Modifier.width(8.dp))
+                              Text(a.fato, fontSize = 13.sp, lineHeight = 16.sp, color = Luluco.Cream, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                          }
+                      }
+                      val resto = alertas.size - 2
+                      if (resto > 0) Text(
+                          if (resto == 1) "e mais 1 aviso" else "e mais $resto avisos",
+                          fontSize = 12.sp, color = Luluco.TextFaint, modifier = Modifier.padding(start = 15.dp),
+                      )
+                  }
                 }
             }
         }
@@ -215,7 +217,7 @@ fun VitrineScreen(vm: MainViewModel) {
  * 84 x 18 dp, enquanto a metade esquerda ficava vazia embaixo do relogio. Agora ocupam esse espaco.
  */
 @Composable
-private fun VParam(modifier: Modifier, param: String, valor: Double?, medidoEm: Long?, range: br.com.lunelli.lulucoreef.data.ParamRange?, serie: List<Pair<Long, Double>>, now: Long) {
+private fun VParam(modifier: Modifier, param: String, valor: Double?, medidoEm: Long?, range: br.com.lunelli.lulucoreef.data.ParamRange?, serie: List<Pair<Long, Double>>, now: Long, compacto: Boolean = false) {
     val st = if (valor == null || range == null) Status.SEM_MEDICAO else statusOf(valor, range)
     val delta = if (serie.size >= 2) serie[serie.size - 1].second - serie[serie.size - 2].second else null
     Column(modifier) {
@@ -229,14 +231,19 @@ private fun VParam(modifier: Modifier, param: String, valor: Double?, medidoEm: 
         Spacer(Modifier.height(2.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(valor?.let { Params.format(param, it) } ?: "-", fontFamily = Display, fontWeight = FontWeight.SemiBold,
-                fontSize = 34.sp, letterSpacing = (-1.1).sp, color = Luluco.Cream, maxLines = 1)
-            Params.unit(param)?.let { Text(" $it", fontSize = 15.sp, color = Luluco.TextSoft, modifier = Modifier.padding(bottom = 8.dp)) }
+                fontSize = if (compacto) 28.sp else 34.sp, letterSpacing = (-1.1).sp, color = Luluco.Cream, maxLines = 1)
+            Params.unit(param)?.let { Text(" $it", fontSize = if (compacto) 13.sp else 15.sp, color = Luluco.TextSoft, modifier = Modifier.padding(bottom = if (compacto) 6.dp else 8.dp)) }
             Spacer(Modifier.weight(1f))
             if (delta != null) Box(Modifier.padding(bottom = 6.dp)) { DeltaBadge(Params.format(param, kotlin.math.abs(delta)), if (delta > 0) 1 else if (delta < 0) -1 else 0) }
         }
+        val alturaGrafico = if (compacto) 16.dp else 20.dp
         if (serie.size >= 2) Sparkline(serie, serie.first().first, serie.last().first, Luluco.TextSoft,
-            Modifier.fillMaxWidth().height(20.dp), band = range?.let { it.idealMin to it.idealMax },
+            Modifier.fillMaxWidth().height(alturaGrafico), band = range?.let { it.idealMin to it.idealMax },
             colorOf = range?.let { r -> { v: Double -> zoneColor(v, r) } })
+        // uma medicao so nao faz linha: o espaco fica com o aviso, e os cards continuam alinhados
+        else if (serie.size == 1) Box(Modifier.fillMaxWidth().height(alturaGrafico), contentAlignment = Alignment.CenterStart) {
+            Text("gráfico a partir da 2ª medição", fontSize = 11.sp, color = Luluco.TextFaint, maxLines = 1)
+        }
         if (range != null) RangeBar(valor, range, statusColor(st))
     }
 }

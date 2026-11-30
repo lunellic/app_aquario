@@ -95,6 +95,7 @@ class SmokeTest {
             listOf(
                 ParamRange("kh", 7.5, 9.0, 7.0, 10.0, "dKH"), ParamRange("ca", 400.0, 450.0, 380.0, 480.0, "ppm"),
                 ParamRange("mg", 1250.0, 1400.0, 1200.0, 1450.0, "ppm"), ParamRange("salinidade", 1.024, 1.026, 1.023, 1.027, "SG"),
+                ParamRange("no3", 2.0, 10.0, 1.0, 20.0, "ppm"), ParamRange("po4", 0.03, 0.10, 0.01, 0.25, "ppm"),
             ).forEach { db.paramRanges().upsert(it) }
             db.products().upsert(goni)
             db.routines().upsert(Routine("Goni Supreme", tipo = "dosagem", productId = goni.id, recorrencia = "diaria", horario = "00:01:00"))
@@ -320,6 +321,8 @@ class SmokeTest {
             listOf(t("kh", 7.8, 21.0), t("kh", 7.9, 17.0), t("kh", 8.4, 12.0, true), t("kh", 8.2, 10.0, true), t("kh", 7.7, 9.0), t("kh", 7.7, 7.0), t("kh", 7.6, 6.0), t("kh", 7.85, 0.5),
                 t("ca", 550.0, 17.0), t("ca", 500.0, 12.0), t("ca", 440.0, 0.5), t("mg", 1140.0, 21.0), t("mg", 1200.0, 12.0), t("mg", 1290.0, 0.5),
                 t("salinidade", 1.0225, 17.0), t("salinidade", 1.025, 16.0), t("salinidade", 1.026, 12.0), t("salinidade", 1.025, 0.5),
+                // NO3 e PO4 com uma medicao so e PO4 critico: os seis parametros, o "grafico a partir da 2a" e os avisos na direita
+                t("no3", 7.1, 0.8), t("po4", 0.93, 0.8),
             ).forEach { db.waterTests().upsert(it) }
             db.waterChanges().upsert(br.com.lunelli.lulucoreef.data.WaterChange(now - 3 * day, 14.5, sal = "Blue Treasure Reef Salt"))
             listOf("Torch Holy Grail" to "LPS", "Hammer Gold" to "LPS", "Duncan" to "LPS", "Zoanthus Rasta" to "zoa", "Montipora setosa" to "SPS").forEach { (n, c) ->
@@ -336,7 +339,7 @@ class SmokeTest {
             db.shopping().upsert(br.com.lunelli.lulucoreef.data.ShoppingItem("Refil de carvão ativado", "manutencao", 60.0, "baixa"))
         }
         // vitrine em 1 min; modo noite desligado (inicio = fim) para a captura nao depender da hora do emulador
-        app.graph.settings.update { it.copy(vitrineMinutes = 1, nightStartHour = 0, nightEndHour = 0) }
+        app.graph.settings.update { it.copy(vitrineMinutes = 1, nightStartHour = 0, nightEndHour = 0, shownParams = setOf("kh", "ca", "mg", "salinidade", "no3", "po4")) }
         app.graph.session.save(JSONObject("""{"access_token":"x","refresh_token":"y","expires_in":999999,"user":{"id":"00000000-0000-0000-0000-000000000001","email":"teste@example.com"}}"""))
 
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
