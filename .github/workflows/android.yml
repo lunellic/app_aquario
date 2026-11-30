@@ -248,6 +248,9 @@ jobs:
       - name: Montar as capturas de tela
         if: always()
         run: test -f capturas.log && python3 tools/extrair_prints.py capturas.log capturas || echo "sem log de capturas"
+      - name: Imprimir a vitrine
+        if: always()
+        run: grep -E '(^|\s)vitrine [0-9]{3} ' capturas.log || echo sem-vitrine
 
       - name: Guardar as capturas de tela
         if: always()
