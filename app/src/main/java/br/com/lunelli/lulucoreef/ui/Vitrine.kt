@@ -119,7 +119,8 @@ fun VitrineScreen(vm: MainViewModel) {
                     // na lista. A coluna da direita fica inteira para o que fazer.
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            GlassClock(fmtTime(now), Modifier.fillMaxWidth(0.92f), maxFont = 124f, alinhamento = Alignment.CenterStart)
+                            // com seis parametros o relogio cede altura para a ultima linha caber inteira (grafico e faixa)
+                            GlassClock(fmtTime(now), Modifier.fillMaxWidth(0.92f), maxFont = if (shown.size > 4) 92f else 124f, alinhamento = Alignment.CenterStart)
                             Eyebrow(zdt.format(DateTimeFormatter.ofPattern("EEEE · d 'de' MMMM", PtBr)), Modifier.padding(start = 4.dp))
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
