@@ -597,3 +597,9 @@ button.parar-toque { width: 100%; background: var(--critico); color: #0B0616; ma
 .tocando-texto { font-size: 16px; color: var(--suave); margin-bottom: 10px; }
 
 .rotulo-chips { align-self: center; margin-right: 2px; }
+
+/* financas: numeros que abrem pagina e categorias que expandem */
+.num.clicavel { cursor: pointer; }
+.lista.sublista { margin: -4px 0 6px 14px; border-left: 2px solid var(--borda); padding-left: 8px; }
+.linha-cheia .muted { margin-left: auto; margin-right: 12px; font-size: 13px; }
+h2.titulo-pagina { margin: 12px 2px 2px; font-size: 22px; }

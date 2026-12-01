@@ -97,6 +97,8 @@ sealed interface Screen {
     data class AlarmForm(val id: String? = null) : Screen
     data class QuarantineStart(val protocolo: String) : Screen
     data class FinanceForm(val id: String? = null, val tipo: String? = null) : Screen
+    /** Pagina de detalhe de um numero do resumo: gastos, vendas, saldo (entradas e saidas) ou caixinha. */
+    data class FinanceDetalhe(val tipo: String, val ano: Int, val mes: Int, val filtro: String = "todos") : Screen
     data class ShoppingForm(val id: String? = null) : Screen
     data object Assistente : Screen { override val topLevel = true }
     data object Relatorios : Screen { override val topLevel = true }
@@ -419,6 +421,7 @@ private fun ScreenFor(vm: MainViewModel, nav: Nav, s: Screen) {
         is Screen.AlarmForm -> AlarmForm(vm, nav, s.id)
         is Screen.QuarantineStart -> QuarantineStart(vm, nav, s.protocolo)
         is Screen.FinanceForm -> FinanceForm(vm, nav, s.id, s.tipo)
+        is Screen.FinanceDetalhe -> FinanceDetalhe(vm, nav, s.tipo, java.time.YearMonth.of(s.ano, s.mes), s.filtro)
         is Screen.ShoppingForm -> ShoppingForm(vm, nav, s.id)
         Screen.Assistente -> PainelScreen(vm, nav)
         Screen.Relatorios -> RelatoriosScreen(vm)

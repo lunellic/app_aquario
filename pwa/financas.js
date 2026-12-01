@@ -19,6 +19,10 @@ const F_ABAS = [['resumo', 'Resumo do ciclo'], ['caixinha', 'Caixinha'], ['compr
 
 let fAba = 'resumo';
 let fMesOffset = 0;
+// pagina aberta ao tocar num numero do resumo (gastos, vendas, saldo); null = o resumo
+let fDetalhe = null;
+// categorias abertas em "Para onde foi"
+const fAbertas = new Set();
 /** Dia em que o ciclo vira. No tablet fica em Ajustes; aqui e local, com o mesmo padrao. */
 const CICLO_DIA = Number(localStorage.getItem('luluco_ciclo_dia') || 16);
 
@@ -63,17 +67,19 @@ const formaTexto = (e) => (e.tipo === 'aporte' ? 'Depósito' : e.tipo === 'retir
   : (FORMAS.find((f) => f[0] === e.forma) || FORMAS[0])[1]);
 
 function desenharFinancas() {
-  segmentado($('#f-abas'), F_ABAS, fAba, (v) => { fAba = v; desenharFinancas(); });
+  segmentado($('#f-abas'), F_ABAS, fAba, (v) => { fAba = v; fDetalhe = null; desenharFinancas(); });
   const caixa = $('#financas');
   caixa.innerHTML = '';
-  if (fAba === 'resumo') resumoDoCiclo(caixa);
+  if (fAba === 'resumo' && fDetalhe) detalheDoCiclo(caixa);
+  else if (fAba === 'resumo') resumoDoCiclo(caixa);
   else if (fAba === 'caixinha') aCaixinha(caixa);
   else aListaDeCompras(caixa);
 }
 
-function numeroGrande(alvo, rotulo, valor, cor, nota) {
-  const c = el('div', 'num');
-  c.appendChild(el('div', 'eyebrow', rotulo));
+function numeroGrande(alvo, rotulo, valor, cor, nota, abrir) {
+  const c = el('div', `num${abrir ? ' clicavel' : ''}`);
+  c.appendChild(el('div', 'eyebrow', rotulo + (abrir ? '  ›' : '')));
+  if (abrir) c.onclick = abrir;
   const v = el('div', 'num-valor', dinheiro(valor));
   if (cor) v.style.color = cor;
   c.appendChild(v);
@@ -114,12 +120,14 @@ function resumoDoCiclo(caixa) {
   if (aPagarTudo > 0) recortes.push(`${dinheiro(aPagarTudo)} a pagar`);
   const g = el('div', 'grid');
   numeroGrande(g, 'Caixinha hoje', caixinha, caixinha < 0 ? 'var(--critico)' : 'var(--ok)',
-    dados.financas.every((e) => caixaDelta(e) === 0) ? 'nenhum depósito ainda' : 'saldo atual, não é do mês');
-  numeroGrande(g, 'Gastos do ciclo', gastos, null, recortes.join(' · ') || null);
+    dados.financas.every((e) => caixaDelta(e) === 0) ? 'nenhum depósito ainda' : 'saldo atual, não é do mês',
+    () => { fAba = 'caixinha'; desenharFinancas(); window.scrollTo(0, 0); });
+  const abrir = (t) => () => { fDetalhe = t; desenharFinancas(); window.scrollTo(0, 0); };
+  numeroGrande(g, 'Gastos do ciclo', gastos, null, recortes.join(' · ') || null, abrir('gastos'));
   caixa.appendChild(g);
   const g2 = el('div', 'grid');
-  numeroGrande(g2, 'Saldo do mês', vendas - gastos, vendas - gastos >= 0 ? 'var(--ok)' : 'var(--aviso)');
-  numeroGrande(g2, 'Vendas', vendas, vendas > 0 ? 'var(--ok)' : null);
+  numeroGrande(g2, 'Saldo do mês', vendas - gastos, vendas - gastos >= 0 ? 'var(--ok)' : 'var(--aviso)', null, abrir('saldo'));
+  numeroGrande(g2, 'Vendas', vendas, vendas > 0 ? 'var(--ok)' : null, null, abrir('vendas'));
   caixa.appendChild(g2);
 
   const novo = el('button', 'primary cheio', 'Novo lançamento');
@@ -134,9 +142,13 @@ function resumoDoCiclo(caixa) {
     caixa.appendChild(el('h3', null, 'Para onde foi'));
     const lista = el('div', 'lista');
     cats.forEach(([c, v]) => {
-      const i = el('div', 'item coluna');
+      // tocar abre ali mesmo os gastos da categoria (o que, quando, quanto)
+      const aberta = fAbertas.has(c);
+      const doCat = doCiclo.filter((e) => e.tipo === 'despesa' && e.categoria === c).sort((a, b) => new Date(b.lancado_em) - new Date(a.lancado_em));
+      const i = el('div', 'item coluna clicavel');
       const linha = el('div', 'linha-cheia');
-      linha.appendChild(el('span', null, catRotulo(c)));
+      linha.appendChild(el('span', null, `${aberta ? '▾' : '▸'} ${catRotulo(c)}`));
+      linha.appendChild(el('span', 'muted', doCat.length === 1 ? '1 gasto' : `${doCat.length} gastos`));
       linha.appendChild(el('strong', null, dinheiro(v)));
       i.appendChild(linha);
       const barra = el('div', 'barra');
@@ -144,7 +156,13 @@ function resumoDoCiclo(caixa) {
       dentro.style.width = `${Math.max(2, (v / gastos) * 100)}%`;
       barra.appendChild(dentro);
       i.appendChild(barra);
+      i.onclick = () => { if (aberta) fAbertas.delete(c); else fAbertas.add(c); desenharFinancas(); };
       lista.appendChild(i);
+      if (aberta) {
+        const sub = el('div', 'lista sublista');
+        doCat.forEach((e) => sub.appendChild(linhaLancamento(e)));
+        lista.appendChild(sub);
+      }
     });
     caixa.appendChild(lista);
   }
@@ -154,6 +172,47 @@ function resumoDoCiclo(caixa) {
   if (!doCiclo.length) lista.appendChild(el('div', 'vazio', 'Nada lançado neste ciclo.'));
   doCiclo.sort((a, b) => new Date(b.lancado_em) - new Date(a.lancado_em)).forEach((e) => lista.appendChild(linhaLancamento(e)));
   caixa.appendChild(lista);
+}
+
+/** Pagina de um numero do resumo: gastos e vendas do ciclo, ou entradas e saidas (saldo). */
+function detalheDoCiclo(caixa) {
+  const chave = cicloAtual(fMesOffset);
+  const doCiclo = dados.financas.filter((e) => cicloDe(new Date(e.lancado_em).getTime()) === chave)
+    .sort((a, b) => new Date(b.lancado_em) - new Date(a.lancado_em));
+  const voltar = el('button', 'mini', '‹ Voltar ao resumo');
+  voltar.onclick = () => { fDetalhe = null; desenharFinancas(); };
+  caixa.appendChild(voltar);
+  const titulo = { gastos: 'Gastos do ciclo', vendas: 'Vendas', saldo: 'Entradas e saídas' }[fDetalhe];
+  caixa.appendChild(el('h2', 'titulo-pagina', titulo));
+  caixa.appendChild(el('div', 'muted', 'Fatura de ' + cicloRotulo(chave)));
+  const soma = (l) => l.reduce((a, e) => a + Number(e.valor), 0);
+  const bloco = (nome, l, porCat) => {
+    const cab = el('div', 'linha-cheia');
+    cab.appendChild(el('h3', null, nome));
+    cab.appendChild(el('strong', null, dinheiro(soma(l))));
+    caixa.appendChild(cab);
+    if (!l.length) { caixa.appendChild(el('div', 'vazio', 'Nada neste ciclo.')); return; }
+    if (porCat) {
+      const pc = {};
+      l.forEach((e) => { pc[e.categoria] = (pc[e.categoria] || 0) + Number(e.valor); });
+      caixa.appendChild(el('div', 'muted', Object.entries(pc).sort((a, b) => b[1] - a[1]).map(([c, v]) => `${catRotulo(c)} ${dinheiro(v)}`).join(' · ')));
+    }
+    const lista = el('div', 'lista');
+    l.forEach((e) => lista.appendChild(linhaLancamento(e)));
+    caixa.appendChild(lista);
+  };
+  const desp = doCiclo.filter((e) => e.tipo === 'despesa');
+  const rec = doCiclo.filter((e) => e.tipo === 'receita');
+  if (fDetalhe === 'gastos') bloco('Gastos', desp, true);
+  else if (fDetalhe === 'vendas') bloco('Vendas', rec, true);
+  else {
+    const sd = soma(rec) - soma(desp);
+    const v = el('div', 'num-valor', `Saldo ${dinheiro(sd)}`);
+    v.style.color = sd >= 0 ? 'var(--ok)' : 'var(--aviso)';
+    caixa.appendChild(v);
+    bloco('Entradas', rec, false);
+    bloco('Saídas', desp, true);
+  }
 }
 
 function linhaLancamento(e) {

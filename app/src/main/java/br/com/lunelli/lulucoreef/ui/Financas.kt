@@ -142,20 +142,22 @@ private fun Resumo(vm: MainViewModel, nav: Nav) {
     // recorte de Gastos ocupando o mesmo tamanho do total, e com cinco numeros do mesmo peso
     // nenhum deles se le primeiro.
     val caixaHoje = all.sumOf { caixaDelta(it) }
+    // cada numero abre a pagina com os lancamentos que o formam
+    val abrir = { tipo: String -> nav.go(Screen.FinanceDetalhe(tipo, mes.year, mes.monthValue, filtro)) }
     Panel(Modifier.fillMaxWidth(), padding = 0.dp) {
         Row(Modifier.height(IntrinsicSize.Min)) {
-            Money(Modifier.weight(1f), "Caixinha hoje", caixaHoje, if (caixaHoje > 0) Luluco.ZoneIdeal else Luluco.TextSoft,
+            Money(Modifier.weight(1f).clickable { abrir("caixinha") }, "Caixinha hoje", caixaHoje, if (caixaHoje > 0) Luluco.ZoneIdeal else Luluco.TextSoft,
                 nota = if (all.none { caixaDelta(it) != 0.0 }) "nenhum depósito ainda" else "saldo atual, não é do mês")
             VerticalDivider(color = Luluco.Divider)
-            Money(Modifier.weight(1f), "Gastos do ciclo", gastos, null,
+            Money(Modifier.weight(1f).clickable { abrir("gastos") }, "Gastos do ciclo", gastos, null,
                 nota = buildList {
                     if (cartao > 0) add("${money(cartao)} no cartão")
                     if (aPagarMes > 0) add("${money(aPagarMes)} a pagar")
                 }.joinToString(" · ").ifBlank { null })
             VerticalDivider(color = Luluco.Divider)
-            Money(Modifier.weight(1f), "Saldo do mês", receitas - gastos, if (receitas - gastos >= 0) Luluco.ZoneIdeal else Luluco.ZoneWarn)
+            Money(Modifier.weight(1f).clickable { abrir("saldo") }, "Saldo do mês", receitas - gastos, if (receitas - gastos >= 0) Luluco.ZoneIdeal else Luluco.ZoneWarn)
             VerticalDivider(color = Luluco.Divider)
-            Money(Modifier.weight(1f), "Vendas", receitas, null)
+            Money(Modifier.weight(1f).clickable { abrir("vendas") }, "Vendas", receitas, null)
         }
         HorizontalDivider(color = Luluco.Divider)
         // ultimos 6 meses: gasto (cinza) e receita (verde) lado a lado
@@ -197,15 +199,30 @@ private fun Resumo(vm: MainViewModel, nav: Nav) {
 
     // gasto por categoria
     val porCat = doMes.filter { it.tipo == "despesa" }.groupBy { it.categoria }.mapValues { e -> e.value.sumOf { it.valor } }.toList().sortedByDescending { it.second }
+    // tocar numa categoria abre ali mesmo os gastos dela (o que, quando, quanto)
+    var abertas by remember { mutableStateOf(setOf<String>()) }
     if (porCat.isNotEmpty()) {
         SectionTitle("Para onde foi o dinheiro")
         Panel(Modifier.fillMaxWidth(), padding = 0.dp) {
             porCat.forEachIndexed { i, (c, v) ->
                 if (i > 0) HorizontalDivider(color = Luluco.Divider)
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                    Row { Text(catLabel(c), Modifier.weight(1f)); Text(money(v), fontWeight = FontWeight.Medium) }
+                val aberta = c in abertas
+                Column(Modifier.fillMaxWidth().clickable { abertas = if (aberta) abertas - c else abertas + c }.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row {
+                        Text((if (aberta) "▾  " else "▸  ") + catLabel(c), Modifier.weight(1f))
+                        val n = doMes.count { it.tipo == "despesa" && it.categoria == c }
+                        Muted(if (n == 1) "1 gasto" else "$n gastos")
+                        Spacer(Modifier.width(12.dp))
+                        Text(money(v), fontWeight = FontWeight.Medium)
+                    }
                     Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.06f))) {
                         Box(Modifier.fillMaxWidth((v / gastos).toFloat().coerceIn(0.02f, 1f)).fillMaxHeight().background(Color(0xFFB9C0CA)))
+                    }
+                }
+                if (aberta) Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.03f))) {
+                    doMes.filter { it.tipo == "despesa" && it.categoria == c }.sortedByDescending { it.lancadoEm }.forEach { e ->
+                        HorizontalDivider(color = Luluco.Divider)
+                        Lancamento(vm, nav, e)
                     }
                 }
             }
@@ -329,7 +346,10 @@ private fun Caixinha(vm: MainViewModel, nav: Nav) {
 @Composable
 private fun Money(modifier: Modifier, label: String, v: Double, color: Color?, nota: String? = null) {
     Column(modifier.padding(16.dp)) {
-        Eyebrow(label)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Eyebrow(label, Modifier.weight(1f))
+            Text("›", color = Luluco.TextFaint, fontSize = 16.sp)
+        }
         Spacer(Modifier.height(6.dp))
         Text(money(v), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, letterSpacing = (-0.6).sp,
             color = color ?: Luluco.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -517,4 +537,62 @@ fun PagamentoPicker(forma: String, parcelas: Int, total: Double?, onForma: (Stri
             }
         }
     }
+}
+
+/**
+ * Pagina aberta ao tocar num numero do resumo. Gastos e vendas: os lancamentos do ciclo, com o
+ * total por categoria no alto. Saldo: entradas e saidas separadas. Caixinha: o historico dela.
+ */
+@Composable
+fun FinanceDetalhe(vm: MainViewModel, nav: Nav, tipo: String, mes: java.time.YearMonth, filtro: String) {
+    val all by vm.finance.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val zone = vm.zone
+    val dia = settings.cicloDia
+    val doMes = all.filter { (it.tipo == "despesa" || it.tipo == "receita") && (filtro == "todos" || it.aquario == filtro || it.aquario == "ambos") }
+        .filter { it.lancadoEm.ym(zone, dia) == mes }.sortedByDescending { it.lancadoEm }
+    val titulo = when (tipo) { "gastos" -> "Gastos do ciclo"; "vendas" -> "Vendas"; "saldo" -> "Entradas e saídas"; else -> "Caixinha" }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ScreenHeader(titulo, onBack = { nav.back() })
+        if (tipo == "caixinha") Caixinha(vm, nav) else DetalheDoCiclo(vm, nav, tipo, mes, filtro, doMes, dia)
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun DetalheBloco(vm: MainViewModel, nav: Nav, nome: String, lista: List<FinanceEntry>, porCategoria: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle(nome, Modifier.weight(1f))
+        Text(money(lista.sumOf { it.valor }), fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+    }
+    if (lista.isEmpty()) Muted("Nada neste ciclo.")
+    else {
+        if (porCategoria) {
+            val cats = lista.groupBy { it.categoria }.mapValues { e -> e.value.sumOf { it.valor } }.toList().sortedByDescending { it.second }
+            Muted(cats.joinToString(" · ") { (c, v) -> "${catLabel(c)} ${money(v)}" })
+        }
+        Panel(Modifier.fillMaxWidth(), padding = 0.dp) {
+            lista.forEachIndexed { i, e ->
+                if (i > 0) HorizontalDivider(color = Luluco.Divider)
+                Lancamento(vm, nav, e)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetalheDoCiclo(vm: MainViewModel, nav: Nav, tipo: String, mes: java.time.YearMonth, filtro: String, doMes: List<FinanceEntry>, dia: Int) {
+        Muted("Fatura de " + mes.label().lowercase() + " · " + cycleRange(mes, dia) + if (filtro != "todos") " · " + aquarioLabel(filtro) else "")
+        when (tipo) {
+            "gastos" -> DetalheBloco(vm, nav, "Gastos", doMes.filter { it.tipo == "despesa" }, true)
+            "vendas" -> DetalheBloco(vm, nav, "Vendas", doMes.filter { it.tipo == "receita" }, true)
+            else -> {
+                val entra = doMes.filter { it.tipo == "receita" }.sumOf { it.valor }
+                val sai = doMes.filter { it.tipo == "despesa" }.sumOf { it.valor }
+                Text("Saldo " + money(entra - sai), fontWeight = FontWeight.SemiBold, fontSize = 20.sp,
+                    color = if (entra - sai >= 0) Luluco.ZoneIdeal else Luluco.ZoneWarn)
+                DetalheBloco(vm, nav, "Entradas", doMes.filter { it.tipo == "receita" }, false)
+                DetalheBloco(vm, nav, "Saídas", doMes.filter { it.tipo == "despesa" }, true)
+            }
+        }
 }
