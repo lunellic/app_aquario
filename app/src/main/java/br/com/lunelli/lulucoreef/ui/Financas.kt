@@ -443,6 +443,12 @@ fun FinanceForm(vm: MainViewModel, nav: Nav, id: String?, tipoInicial: String? =
     var obs by remember { mutableStateOf(edit?.observacao.orEmpty()) }
     var forma by remember { mutableStateOf(edit?.forma ?: "pix") }
     var parcelas by remember { mutableStateOf("1") }
+    // venda de algo do aquario: escolhe o habitante e, ao salvar, ele sai da lista (ou perde a quantidade vendida)
+    val habitantes by vm.livestock.collectAsStateWithLifecycle()
+    var busca by remember { mutableStateOf("") }
+    var vendido by remember { mutableStateOf<br.com.lunelli.lulucoreef.data.Livestock?>(null) }
+    var baixa by remember { mutableStateOf(true) }
+    var qtdVendida by remember { mutableStateOf("1") }
     var confirmDelete by remember { mutableStateOf(false) }
     val cats = if (tipo == "receita") RECEITA_CATS else DESPESA_CATS
     if (cats.none { it.first == categoria }) categoria = cats.first().first
@@ -453,6 +459,45 @@ fun FinanceForm(vm: MainViewModel, nav: Nav, id: String?, tipoInicial: String? =
         ScreenHeader(if (edit != null) "Editar lançamento" else "Novo lançamento", onBack = { nav.back() })
         ChipRow(listOf("despesa" to "Gasto", "receita" to "Venda", "aporte" to "Depósito na caixinha", "retirada" to "Retirada"), tipo) { tipo = it }
         if (!caixa) ChipRow(cats, categoria) { categoria = it }
+        if (tipo == "receita" && edit == null) {
+            SectionTitle("Do aquário (opcional)")
+            val v = vendido
+            if (v == null) {
+                TextInput("Procurar no aquário (ex.: hammer)", busca) { busca = it }
+                val achados = if (busca.isBlank()) emptyList() else habitantes.filter {
+                    it.status == "ativo" && it.deletedAt == null && (it.nomePopular.contains(busca.trim(), true) || it.nomeCientifico.orEmpty().contains(busca.trim(), true))
+                }.take(6)
+                if (busca.isNotBlank() && achados.isEmpty()) Muted("Nada com esse nome no aquário. Pode lançar a venda assim mesmo.")
+                achados.forEach { l ->
+                    Panel(Modifier.fillMaxWidth().clickable {
+                        vendido = l; baixa = true; qtdVendida = "1"
+                        if (descricao.isBlank()) descricao = l.nomePopular
+                        if (l.tipo == "coral") categoria = "venda_corais"
+                    }, padding = 10.dp) {
+                        Text(l.nomePopular)
+                        Muted(listOfNotNull(l.categoria, l.localNoAquario, if (l.quantidade > 1) "${l.quantidade} un." else null).joinToString(" · "))
+                    }
+                }
+            } else {
+                Panel(Modifier.fillMaxWidth(), padding = 10.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(v.nomePopular, fontWeight = FontWeight.SemiBold)
+                            Muted(if (v.quantidade > 1) "${v.quantidade} un. no aquário" else "1 no aquário")
+                        }
+                        TextButton(onClick = { vendido = null }) { Text("Trocar") }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(baixa, { baixa = it }); Spacer(Modifier.width(8.dp))
+                        Text(if (baixa) "Dar baixa no aquário" else "Não dar baixa (ex.: vendi uma muda e a colônia fica)")
+                    }
+                    if (baixa && v.quantidade > 1) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        NumInput("Quantos saíram", qtdVendida, Modifier.width(160.dp)) { qtdVendida = it }
+                        Muted("de ${v.quantidade}. Se sair tudo, ele vai para Vendidos.")
+                    }
+                }
+            }
+        }
         TextInput(when (tipo) { "despesa" -> "O que foi (ex.: Torch Holy Grail)"; "receita" -> "O que foi vendido (ex.: 3 mudas de zoa)"; else -> "Descrição (opcional)" }, descricao) { descricao = it }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             NumInput(if (nParc > 1) "Valor total" else "Valor", valor, Modifier.width(220.dp), suffix = "R$") { valor = it }
@@ -474,6 +519,7 @@ fun FinanceForm(vm: MainViewModel, nav: Nav, id: String?, tipoInicial: String? =
                 val base = b.copy(tipo = tipo, categoria = if (caixa) "outros" else categoria, descricao = descricao.trim(), valor = parseMoney(valor)!!, aquario = aquario,
                     lancadoEm = quando, observacao = obs.trim().ifBlank { null }, forma = if (tipo == "despesa") forma else "pix")
                 if (nParc > 1) vm.saveInstallments(base, nParc) else vm.save(base)
+                vendido?.let { l -> if (tipo == "receita" && edit == null && baixa) vm.darBaixaPorVenda(l, (qtdVendida.toIntOrNull() ?: 1).coerceIn(1, l.quantidade), base.valor, quando) }
                 nav.back()
             }
             if (edit != null) BigButton("Apagar", Modifier.width(140.dp), color = Luluco.Solid) { confirmDelete = true }

@@ -185,6 +185,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun save(x: Routine) = persist(db.routines(), x.copy(updatedAt = ts(), pending = true))
     fun save(x: RoutineLog) = persist(db.routineLogs(), x.copy(updatedAt = ts(), pending = true))
     fun save(x: Livestock) = persist(db.livestock(), x.copy(updatedAt = ts(), pending = true))
+
+    /**
+     * Venda lancada em Financas que da baixa no aquario: tira `qtd` da quantidade; se zerar, o
+     * habitante sai como "vendido" na data da venda. A venda fica anotada na observacao dele.
+     */
+    fun darBaixaPorVenda(l: Livestock, qtd: Int, valor: Double, quando: Long) {
+        val dia = java.time.Instant.ofEpochMilli(quando).atZone(zone).toLocalDate()
+        val dm = "%02d/%02d/%d".format(dia.dayOfMonth, dia.monthValue, dia.year)
+        val resto = l.quantidade - qtd
+        val nota = if (resto > 0) "Vendidas $qtd un. em $dm por ${br.com.lunelli.lulucoreef.ui.money(valor)}." else "Vendido em $dm por ${br.com.lunelli.lulucoreef.ui.money(valor)}."
+        val obs = listOfNotNull(l.observacao?.takeIf { it.isNotBlank() }, nota).joinToString("\n")
+        save(if (resto > 0) l.copy(quantidade = resto, observacao = obs) else l.copy(status = "vendido", removidoEm = dia.toString(), observacao = obs))
+    }
     fun save(x: Event) = persist(db.events(), x.copy(updatedAt = ts(), pending = true))
     fun save(x: Equipment) = persist(db.equipment(), x.copy(updatedAt = ts(), pending = true))
     fun save(x: HealthCase) = persist(db.healthCases(), x.copy(updatedAt = ts(), pending = true))

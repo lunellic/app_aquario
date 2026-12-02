@@ -280,6 +280,18 @@ function folhaQuitar(e) {
 }
 
 /** Novo lancamento ou edicao. Parcelado cria uma entrada por fatura, como no tablet. */
+/** Mesma regra do tablet (MainViewModel.darBaixaPorVenda): tira a quantidade; zerou, sai como vendido. */
+async function darBaixaPorVenda(h, n, valor) {
+  const q = Math.min(Math.max(1, Math.round(n)), h.quantidade || 1);
+  const hoje = new Date();
+  const dm = `${String(hoje.getDate()).padStart(2, '0')}/${String(hoje.getMonth() + 1).padStart(2, '0')}/${hoje.getFullYear()}`;
+  const resto = (h.quantidade || 1) - q;
+  const nota = resto > 0 ? `Vendidas ${q} un. em ${dm} por ${dinheiro(valor)}.` : `Vendido em ${dm} por ${dinheiro(valor)}.`;
+  const obs = [h.observacao, nota].filter(Boolean).join('\n');
+  await atualizar('livestock', h.id, resto > 0 ? { quantidade: resto, observacao: obs }
+    : { status: 'vendido', removido_em: hojeIso(), observacao: obs });
+}
+
 function folhaLancamento(existente) {
   // "existente" serve para duas coisas: pre-preencher a folha e dizer se e edicao. Depositar e
   // Retirar passam um objeto so para pre-preencher o tipo, com id null. Como o teste era so
@@ -302,6 +314,10 @@ function folhaLancamento(existente) {
     const linhaAq = el('div', 'chips');
     const linhaForma = el('div', 'chips');
     const linhaParc = el('label');
+    // venda de algo do aquario: procura o habitante e, ao salvar, da baixa nele
+    const caixaHab = el('div', 'venda-hab');
+    let vendido = null;
+    let baixa = true;
 
     const desc = document.createElement('input');
     desc.type = 'text';
@@ -333,7 +349,69 @@ function folhaLancamento(existente) {
         chips(linhaForma, FORMAS, forma, (v) => { forma = v; redesenhar(); });
         linhaForma.prepend(el('div', 'campo-rot rot-chips', 'Pagou com'));
       }
+      desenharVendaHab();
     };
+
+    const busca = document.createElement('input');
+    busca.type = 'search';
+    busca.placeholder = 'Procurar no aquário (ex.: hammer)';
+    const achados = el('div', 'lista');
+    const qtd = document.createElement('input');
+    qtd.type = 'number';
+    qtd.inputMode = 'numeric';
+    qtd.min = '1';
+    qtd.value = '1';
+    const pintaAchados = () => {
+      achados.innerHTML = '';
+      const q = busca.value.trim().toLowerCase();
+      if (!q) return;
+      const l = dados.habitantes.filter((h) => h.status === 'ativo' && !h.deleted_at
+        && ((h.nome_popular || '').toLowerCase().includes(q) || (h.nome_cientifico || '').toLowerCase().includes(q))).slice(0, 6);
+      if (!l.length) { achados.appendChild(el('div', 'muted', 'Nada com esse nome no aquário. Pode lançar a venda assim mesmo.')); return; }
+      l.forEach((h) => {
+        const it = el('div', 'item clicavel');
+        const corpo = el('div', 'corpo');
+        corpo.appendChild(el('div', 'titulo', h.nome_popular));
+        corpo.appendChild(el('div', 'sub', [h.categoria, h.local_no_aquario, h.quantidade > 1 ? `${h.quantidade} un.` : null].filter(Boolean).join(' · ')));
+        it.appendChild(corpo);
+        it.onclick = () => {
+          vendido = h; baixa = true; qtd.value = '1';
+          if (!desc.value.trim()) desc.value = h.nome_popular;
+          if (h.tipo === 'coral') categoria = 'venda_corais';
+          redesenhar();
+        };
+        achados.appendChild(it);
+      });
+    };
+    busca.oninput = pintaAchados;
+    function desenharVendaHab() {
+      caixaHab.innerHTML = '';
+      if (tipo !== 'receita' || editando) return;
+      caixaHab.appendChild(el('div', 'campo-rot', 'Do aquário (opcional)'));
+      if (!vendido) { caixaHab.appendChild(busca); caixaHab.appendChild(achados); pintaAchados(); return; }
+      const card = el('div', 'card');
+      const topo = el('div', 'linha-cheia');
+      topo.appendChild(el('strong', null, vendido.nome_popular));
+      const trocar = el('button', 'mini', 'Trocar');
+      trocar.onclick = () => { vendido = null; redesenhar(); };
+      topo.appendChild(trocar);
+      card.appendChild(topo);
+      const lb = el('label', 'linha-chave');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = baixa;
+      cb.onchange = () => { baixa = cb.checked; redesenhar(); };
+      lb.appendChild(cb);
+      lb.appendChild(el('span', null, baixa ? 'Dar baixa no aquário' : 'Não dar baixa (ex.: vendi uma muda e a colônia fica)'));
+      card.appendChild(lb);
+      if (baixa && vendido.quantidade > 1) {
+        const lq = el('label');
+        lq.appendChild(el('span', null, `Quantos saíram (de ${vendido.quantidade}; se sair tudo, vai para Vendidos)`));
+        lq.appendChild(qtd);
+        card.appendChild(lq);
+      }
+      caixaHab.appendChild(card);
+    }
 
     linhaParc.appendChild(el('span', null, 'Em quantas parcelas'));
     const selParc = document.createElement('select');
@@ -347,7 +425,7 @@ function folhaLancamento(existente) {
     selParc.onchange = () => { parcelas = Number(selParc.value); };
     linhaParc.appendChild(selParc);
 
-    [linhaTipo, desc, valor, linhaCat, linhaAq, linhaForma, linhaParc, obs].forEach((x) => c.appendChild(x));
+    [linhaTipo, caixaHab, desc, valor, linhaCat, linhaAq, linhaForma, linhaParc, obs].forEach((x) => c.appendChild(x));
     redesenhar();
 
     const salvar = el('button', 'primary', 'Salvar');
@@ -379,6 +457,7 @@ function folhaLancamento(existente) {
           await inserir('finance_entries', linhas);
         } else {
           await inserir('finance_entries', { ...base, valor: v, lancado_em: new Date().toISOString() });
+          if (tipo === 'receita' && vendido && baixa) await darBaixaPorVenda(vendido, Number(qtd.value) || 1, v);
         }
         await recarregar();
         fecharFolha();

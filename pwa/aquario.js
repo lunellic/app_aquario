@@ -128,7 +128,7 @@ function desenharAquario(caixa) {
       const entrada = porData ? (h.adicionado_em ? `entrou ${dataCurta(h.adicionado_em)}` : 'sem data de entrada') : null;
       const sub = [entrada, h.nome_cientifico, h.categoria && rotuloDe(CATEGORIAS, h.categoria), h.local_no_aquario].filter(Boolean).join(' · ');
       if (sub) c.appendChild(el('div', 'sub', sub));
-      if (h.status !== 'ativo') c.appendChild(pilula(h.status === 'morto' ? `morreu ${dataCurta(h.removido_em)}` : `saiu ${dataCurta(h.removido_em)}`, '#8B95A3'));
+      if (h.status !== 'ativo') c.appendChild(pilula(h.status === 'morto' ? `morreu ${dataCurta(h.removido_em)}` : h.status === 'vendido' ? `vendido ${dataCurta(h.removido_em)}` : `saiu ${dataCurta(h.removido_em)}`, '#8B95A3'));
       else if (h.revisar) c.appendChild(pilula('confirmar dados', ZONA.atencao));
       item.appendChild(c);
       item.onclick = () => folhaHabitante(h);

@@ -26,7 +26,7 @@ import java.time.LocalDate
 val LIVESTOCK_TYPES = listOf("coral" to "Corais", "anemona" to "Anêmonas", "peixe" to "Peixes", "invertebrado" to "Invertebrados", "alga" to "Algas")
 private val TYPE_SINGULAR = mapOf("coral" to "Coral", "anemona" to "Anêmona", "peixe" to "Peixe", "invertebrado" to "Invertebrado", "alga" to "Alga")
 private val CATEGORIES = listOf("LPS" to "LPS", "SPS" to "SPS", "mole" to "Soft", "zoa" to "Zoanthus/Palythoa", "outro" to "Outro")
-private val STATUSES = listOf("ativo" to "Ativos", "removido" to "Removidos", "morto" to "Mortos")
+private val STATUSES = listOf("ativo" to "Ativos", "vendido" to "Vendidos", "removido" to "Removidos", "morto" to "Mortos")
 
 fun inventoryText(items: List<Livestock>, nome: String): String {
     val active = items.filter { it.status == "ativo" }
