@@ -206,6 +206,9 @@ function folhaRotina(r) {
     };
     c.appendChild(salvar);
     if (r) {
+      const hist = el('button', null, 'Histórico desta rotina');
+      hist.onclick = () => folhaHistoricoRotina(r);
+      c.appendChild(hist);
       const apaga = el('button', null, 'Apagar rotina');
       apaga.onclick = () => {
         if (!confirm('Apagar esta rotina? O histórico de cumprimento dela deixa de aparecer. Se só parou de usar, prefira Desligar.')) return;
@@ -213,5 +216,33 @@ function folhaRotina(r) {
       };
       c.appendChild(apaga);
     }
+  });
+}
+
+/** Quando a rotina foi feita, pulada ou adiada (como a tela de historico do tablet). */
+async function folhaHistoricoRotina(r) {
+  ocupado(true);
+  let logs = [];
+  try { logs = await buscar('routine_logs', `deleted_at=is.null&routine_id=eq.${r.id}&order=previsto_para.desc&limit=120`) || []; }
+  catch (e) { toast(`Não carregou: ${e.message}`, true); ocupado(false); return; }
+  ocupado(false);
+  abrirFolha(`Histórico: ${r.titulo}`, (c) => {
+    const f = logs.filter((l) => l.status === 'feito').length;
+    const p = logs.filter((l) => l.status === 'pulado').length;
+    c.appendChild(el('div', 'sub', `${f} feita${f === 1 ? '' : 's'}, ${p} pulada${p === 1 ? '' : 's'} em ${logs.length} registro${logs.length === 1 ? '' : 's'}.`));
+    if (!logs.length) c.appendChild(el('div', 'vazio', 'Nenhum registro ainda.'));
+    const rot = { feito: 'feita', pulado: 'pulada', adiado: 'adiada' };
+    const cor = { feito: ZONA.ideal, pulado: '#8B95A3', adiado: AREA.tpa };
+    logs.forEach((l) => {
+      const lin = el('div', 'medicao');
+      const prev = new Date(l.previsto_para).getTime();
+      lin.appendChild(el('span', 'medicao-data', `${rotDia(prev)}${r.com_horario === false ? '' : ` ${hhmm(prev)}`}`));
+      lin.appendChild(el('span', 'medicao-valor fino', l.feito_em ? `feita ${rotDia(new Date(l.feito_em).getTime())} ${hhmm(new Date(l.feito_em).getTime())}` : ''));
+      lin.appendChild(pilula(rot[l.status] || l.status, cor[l.status] || '#8B95A3'));
+      c.appendChild(lin);
+    });
+    const volta = el('button', null, 'Voltar para a rotina');
+    volta.onclick = () => folhaRotina(r);
+    c.appendChild(volta);
   });
 }

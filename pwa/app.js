@@ -3,9 +3,9 @@
  *
  * Fala direto com a API REST do Supabase, com fetch e sem biblioteca: o RLS do banco ja garante que
  * cada usuario so ve as proprias linhas, e sem dependencia externa o app abre rapido e continua
- * funcionando offline (ver sw.js). O que ele faz e o que serve para usar fora de casa: ver os
- * parametros, marcar rotina feita e registrar teste, TPA, dose e nota. Grafico, calculadora,
- * quarentena, financas e relatorio ficam no tablet.
+ * funcionando offline (ver sw.js). O celular e o aparelho que o Lucas mais usa para registrar,
+ * entao tudo que o tablet faz com os dados existe aqui tambem. So fica fora o que e do aparelho
+ * que mora no aquario: descanso, modo noite, quiosque e som.
  */
 'use strict';
 
@@ -307,24 +307,26 @@ const DIAS_FRENTE = 30;
 
 let dados = {
   ranges: {}, testes: [], rotinas: [], logs: [], produtos: [], tanque: null, habitantes: [], equipamentos: [],
-  tpas: [], doses: [], notas: [], financas: [], compras: [], casos: [],
+  tpas: [], doses: [], notas: [], financas: [], compras: [], casos: [], entradas: [], fichas: [],
 };
 
 async function carregar() {
   const desde = iso(new Date(Date.now() - 120 * DIA_MS));
-  const [tanque, ranges, testes, rotinas, logs, produtos, tpas, doses, notas, financas, compras, casos, habitantes, equipamentos] = await Promise.all([
+  const [tanque, ranges, testes, rotinas, logs, produtos, tpas, doses, notas, financas, compras, casos, entradas, fichas, habitantes, equipamentos] = await Promise.all([
     buscar('tank_config', 'deleted_at=is.null&limit=1'),
     buscar('param_ranges', 'deleted_at=is.null'),
     buscar('water_tests', `deleted_at=is.null&medido_em=gte.${desde}&order=medido_em.desc&limit=400`),
     buscar('routines', 'deleted_at=is.null'),
-    buscar('routine_logs', `deleted_at=is.null&previsto_para=gte.${iso(new Date(Date.now() - 45 * DIA_MS))}&limit=600`),
+    buscar('routine_logs', `deleted_at=is.null&previsto_para=gte.${iso(new Date(Date.now() - 100 * DIA_MS))}&order=previsto_para.desc&limit=5000`),
     buscar('products', 'deleted_at=is.null&order=nome'),
-    buscar('water_changes', `deleted_at=is.null&order=feita_em.desc&limit=20`),
-    buscar('dosings', `deleted_at=is.null&order=dosado_em.desc&limit=40`),
+    buscar('water_changes', `deleted_at=is.null&order=feita_em.desc&limit=200`),
+    buscar('dosings', `deleted_at=is.null&order=dosado_em.desc&limit=600`),
     buscar('events', `deleted_at=is.null&order=ocorrido_em.desc&limit=200`),
     buscar('finance_entries', 'deleted_at=is.null&order=lancado_em.desc&limit=500'),
     buscar('shopping_items', 'deleted_at=is.null&order=created_at.desc&limit=200'),
-    buscar('health_cases', 'deleted_at=is.null&order=aberto_em.desc&limit=50'),
+    buscar('health_cases', 'deleted_at=is.null&order=aberto_em.desc&limit=100'),
+    buscar('health_entries', 'deleted_at=is.null&order=registrado_em.desc&limit=600'),
+    buscar('species_info', 'deleted_at=is.null&limit=500'),
     buscar('livestock', 'deleted_at=is.null&order=nome_popular&limit=500'),
     buscar('equipment', 'deleted_at=is.null&order=tipo&limit=200'),
   ]);
@@ -356,6 +358,8 @@ async function carregar() {
   dados.financas = financas || [];
   dados.compras = compras || [];
   dados.casos = casos || [];
+  dados.entradas = entradas || [];
+  dados.fichas = fichas || [];
   dados.habitantes = habitantes || [];
   dados.equipamentos = equipamentos || [];
 }
@@ -642,8 +646,9 @@ function desenharResumo() {
   const caixa = $('#resumo');
   caixa.innerHTML = '';
   const tpa = dados.tpas[0];
-  const linha = (titulo, sub, ic, cor) => {
-    const i = el('div', 'item');
+  const linha = (titulo, sub, ic, cor, abrir) => {
+    const i = el('div', abrir ? 'item clicavel' : 'item');
+    if (abrir) i.onclick = abrir;
     if (ic) i.appendChild(selo(ic, cor, 30));
     const c = el('div', 'corpo');
     c.appendChild(el('div', 'titulo', titulo));
@@ -653,69 +658,17 @@ function desenharResumo() {
   };
   if (tpa) {
     const dias = Math.floor((Date.now() - new Date(tpa.feita_em)) / DIA_MS);
-    linha(`Última TPA há ${dias} dia${dias === 1 ? '' : 's'}`, `${tpa.litros} L · ${ddmm(tpa.feita_em)}`, 'tpa', AREA.tpa);
+    linha(`Última TPA há ${dias} dia${dias === 1 ? '' : 's'}`, `${String(tpa.litros).replace('.', ',')} L · ${ddmm(tpa.feita_em)} · toque para corrigir`, 'tpa', AREA.tpa, () => folhaTpa(tpa));
   } else linha('Nenhuma TPA registrada', null, 'tpa', AREA.tpa);
   const d = dados.doses[0];
   if (d) {
-    const p = dados.produtos.find((x) => x.id === d.product_id);
-    linha(`Última dose: ${p ? p.nome : 'produto'}`, `${d.quantidade} ${d.unidade || ''} · ${haQuanto(d.dosado_em)}`, 'dose', AREA.dose);
+    const p = (dados.produtosTodos || dados.produtos).find((x) => x.id === d.product_id);
+    linha(`Última dose: ${p ? p.nome : 'produto'}`, `${d.quantidade == null ? '' : String(d.quantidade).replace('.', ',')} ${d.unidade || ''} · ${haQuanto(d.dosado_em)}`, 'dose', AREA.dose, () => folhaDose(d));
   }
-}
-
-function desenharFormularios() {
-  const caixa = $('#campos-teste');
-  if (!caixa.childElementCount) {
-    PARAMS.forEach((p) => {
-      const l = el('label');
-      l.appendChild(el('span', null, `${ROTULOS[p]}${UNIDADES[p] ? ` (${UNIDADES[p]})` : ''}`));
-      const i = document.createElement('input');
-      i.type = 'number';
-      i.inputMode = 'decimal';
-      i.step = p === 'salinidade' ? '0.001' : p === 'kh' ? '0.05' : '1';
-      i.id = `teste-${p}`;
-      i.placeholder = formatar(p, ultimas(p)[0] ? Number(ultimas(p)[0].valor) : null);
-      l.appendChild(i);
-      caixa.appendChild(l);
-    });
-    // guia dos kits (KH, Ca, Mg) embaixo dos campos: a leitura da seringa preenche o campo
-    const guias = el('div', 'guias-kit');
-    const chipsKit = el('div', 'chips');
-    const corpo = el('div');
-    let kitAtual = 'kh';
-    const pinta = () => {
-      chips(chipsKit, [['kh', 'Guia KH'], ['ca', 'Guia Cálcio'], ['mg', 'Guia Magnésio']], kitAtual, (v) => { kitAtual = v; pinta(); });
-      corpo.innerHTML = '';
-      const caDigitado = numero($('#teste-ca').value);
-      guiaKit(corpo, kitAtual, caDigitado != null ? caDigitado : ultimoCalcio(), (v) => { $(`#teste-${kitAtual}`).value = String(v); });
-    };
-    guias.appendChild(chipsKit);
-    guias.appendChild(corpo);
-    caixa.after(guias);
-    pinta();
-  } else {
-    PARAMS.forEach((p) => {
-      const i = $(`#teste-${p}`);
-      if (i) i.placeholder = formatar(p, ultimas(p)[0] ? Number(ultimas(p)[0].valor) : null);
-    });
+  const n = dados.notas[0];
+  if (n) {
+    linha(n.texto, `nota · ${haQuanto(n.ocorrido_em)}`, 'nota', AREA.jornal, () => folhaNota(n));
   }
-
-  const sel = $('#dose-produto');
-  const antes = sel.value;
-  sel.innerHTML = '';
-  dados.produtos.forEach((p) => {
-    const o = document.createElement('option');
-    o.value = p.id;
-    o.textContent = p.nome;
-    sel.appendChild(o);
-  });
-  if (antes) sel.value = antes;
-  atualizarDosePadrao();
-}
-
-function atualizarDosePadrao() {
-  const p = dados.produtos.find((x) => x.id === $('#dose-produto').value);
-  const q = doseDe(p, volume());
-  $('#dose-qtd').placeholder = q == null ? 'quantidade' : String(Math.round(q * 100) / 100).replace('.', ',');
 }
 
 function desenharTudo() {
@@ -726,7 +679,7 @@ function desenharTudo() {
   desenharParams();
   desenharHoje();
   desenharResumo();
-  desenharFormularios();
+  desenharRegistrar();
   // as outras abas vivem nos proprios arquivos (graficos.js, financas.js, relatorios.js)
   desenharGraficos();
   desenharFinancas();
@@ -751,94 +704,6 @@ function salinidade(v) {
   if (v > 1.5 && v < 100) return 1 + v / 1000;
   if (v >= 100) return v / 1000;
   return v;
-}
-
-async function salvarTeste() {
-  const linhas = [];
-  const baixa = $('#baixa').checked;
-  const agora = new Date().toISOString();
-  PARAMS.forEach((p) => {
-    let v = numero($(`#teste-${p}`).value);
-    if (v == null) return;
-    if (p === 'salinidade') v = salinidade(v);
-    linhas.push({ medido_em: agora, parametro: p, valor: v, unidade: UNIDADES[p] || '', baixa_confianca: baixa });
-  });
-  if (!linhas.length) { toast('Preencha pelo menos um parâmetro.', true); return; }
-  ocupado(true);
-  try {
-    await inserir('water_tests', linhas);
-    PARAMS.forEach((p) => { $(`#teste-${p}`).value = ''; });
-    $('#baixa').checked = false;
-    await recarregar();
-    toast(`${linhas.length} medição${linhas.length > 1 ? 'ões' : ''} salva${linhas.length > 1 ? 's' : ''}.`);
-  } catch (e) {
-    toast(`Não salvou: ${e.message}`, true);
-  } finally {
-    ocupado(false);
-  }
-}
-
-async function salvarTpa() {
-  const litros = numero($('#tpa-litros').value);
-  if (litros == null || litros <= 0) { toast('Quantos litros?', true); return; }
-  ocupado(true);
-  try {
-    await inserir('water_changes', {
-      feita_em: new Date().toISOString(),
-      litros,
-      sal: (dados.tanque && dados.tanque.sal_atual) || null,
-      observacao: $('#tpa-obs').value.trim() || null,
-    });
-    // fecha a TPA que estiver cobrando (do dia ou arrastada), como no tablet
-    const aberta = ocorrenciasDeHoje(dados.rotinas, dados.logs, Date.now())
-      .find((o) => o.rotina.tipo === 'tpa' && !/baiac/i.test(o.rotina.titulo || '') && (!o.log || o.log.status === 'adiado'));
-    if (aberta) {
-      await inserir('routine_logs', { routine_id: aberta.rotina.id, previsto_para: new Date(aberta.due).toISOString(), status: 'feito', feito_em: new Date().toISOString() });
-    }
-    $('#tpa-litros').value = '';
-    $('#tpa-obs').value = '';
-    await recarregar();
-    toast('TPA salva.');
-  } catch (e) {
-    toast(`Não salvou: ${e.message}`, true);
-  } finally {
-    ocupado(false);
-  }
-}
-
-async function salvarDose() {
-  const p = dados.produtos.find((x) => x.id === $('#dose-produto').value);
-  if (!p) { toast('Escolha o produto.', true); return; }
-  const q = numero($('#dose-qtd').value) ?? doseDe(p, volume());
-  if (q == null) { toast('Qual a quantidade?', true); return; }
-  ocupado(true);
-  try {
-    await inserir('dosings', { dosado_em: new Date().toISOString(), product_id: p.id, quantidade: q, unidade: p.dose_unidade || '' });
-    $('#dose-qtd').value = '';
-    await recarregar();
-    toast('Dose salva.');
-  } catch (e) {
-    toast(`Não salvou: ${e.message}`, true);
-  } finally {
-    ocupado(false);
-  }
-}
-
-async function salvarNota() {
-  const texto = $('#nota-texto').value.trim();
-  if (!texto) { toast('Escreva a nota.', true); return; }
-  ocupado(true);
-  try {
-    // events.tipo tem check no banco: observacao, problema, equipamento, alimentacao ou outro
-    await inserir('events', { ocorrido_em: new Date().toISOString(), tipo: 'observacao', texto });
-    $('#nota-texto').value = '';
-    await recarregar();
-    toast('Nota salva.');
-  } catch (e) {
-    toast(`Não salvou: ${e.message}`, true);
-  } finally {
-    ocupado(false);
-  }
 }
 
 // ---------------------------------------------------------------- ligacao
@@ -924,11 +789,6 @@ function ligar() {
   $('#recarregar').appendChild(icone('recarregar', 'currentColor', 20));
   $('#recarregar').textContent = '';
   $('#recarregar').onclick = async () => { ocupado(true); try { await recarregar(); toast('Atualizado.'); } catch (e) { toast(e.message, true); } finally { ocupado(false); } };
-  $('#salvar-teste').onclick = salvarTeste;
-  $('#salvar-tpa').onclick = salvarTpa;
-  $('#salvar-dose').onclick = salvarDose;
-  $('#salvar-nota').onclick = salvarNota;
-  $('#dose-produto').onchange = atualizarDosePadrao;
   $('#folha-fechar').onclick = fecharFolha;
   $('#folha-fundo').onclick = fecharFolha;
 

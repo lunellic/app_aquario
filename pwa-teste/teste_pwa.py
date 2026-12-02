@@ -1,0 +1,514 @@
+"""Roteiro de ponta a ponta do app do celular contra um Supabase de mentira com memoria (fakedb.py).
+Cada passo mexe na tela como o Lucas mexeria e confere o que ficou gravado."""
+import json, sys, datetime as dt, re
+sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(__file__)))
+from fakedb import Banco
+from playwright.sync_api import sync_playwright
+
+AG = dt.datetime.now(dt.timezone.utc)
+def iso(dias=0, h=None, m=0):
+    d = AG - dt.timedelta(days=dias)
+    if h is not None: d = d.replace(hour=h, minute=m, second=0, microsecond=0)
+    return d.isoformat().replace('+00:00', 'Z')
+HOJE_LOCAL = dt.datetime.now()
+# o dia da agenda vira as 6h
+DOW = ((HOJE_LOCAL - dt.timedelta(hours=6)).weekday()) + 1
+
+db = Banco()
+db.semear('tank_config', [{'id': 't1', 'nome': 'Luluco Reef', 'volume_dosagem_l': 125, 'sal_atual': 'Blue Treasure Reef', 'ntfy_ativo': False}])
+db.semear('param_ranges', [
+    {'id': 'f-kh', 'parametro': 'kh', 'ideal_min': 7.5, 'ideal_max': 9, 'alerta_min': 7, 'alerta_max': 10, 'unidade': 'dKH'},
+    {'id': 'f-ca', 'parametro': 'ca', 'ideal_min': 400, 'ideal_max': 450, 'alerta_min': 380, 'alerta_max': 480, 'unidade': 'ppm'},
+    {'id': 'f-mg', 'parametro': 'mg', 'ideal_min': 1250, 'ideal_max': 1400, 'alerta_min': 1200, 'alerta_max': 1450, 'unidade': 'ppm'},
+    {'id': 'f-sal', 'parametro': 'salinidade', 'ideal_min': 1.024, 'ideal_max': 1.026, 'alerta_min': 1.023, 'alerta_max': 1.027, 'unidade': ''},
+    {'id': 'f-temp', 'parametro': 'temperatura', 'ideal_min': 25, 'ideal_max': 27, 'alerta_min': 24, 'alerta_max': 28, 'unidade': '°C'}])
+tt = [('kh', 7.8, 21), ('kh', 7.9, 17), ('kh', 7.7, 9), ('kh', 7.6, 6), ('kh', 7.85, 1), ('ca', 500, 12), ('ca', 440, 1), ('mg', 1200, 12), ('mg', 1290, 1), ('salinidade', 1.026, 12), ('salinidade', 1.025, 1)]
+db.semear('water_tests', [{'id': f'wt{i}', 'medido_em': iso(d, 21), 'parametro': p, 'valor': v, 'unidade': 'x', 'baixa_confianca': False} for i, (p, v, d) in enumerate(tt)])
+db.semear('products', [
+    {'id': 'p1', 'nome': 'Magnesium', 'marca': 'Aquaforest', 'tipo': 'suplemento', 'dose_quantidade': 10, 'dose_base_litros': 100, 'dose_unidade': 'g', 'ativo': True},
+    {'id': 'p2', 'nome': 'All-For-Reef', 'marca': 'Tropic Marin', 'tipo': 'suplemento', 'dose_quantidade': 1.5, 'dose_base_litros': 125, 'dose_unidade': 'ml', 'ativo': True},
+    {'id': 'p3', 'nome': 'Produto antigo', 'tipo': 'suplemento', 'dose_unidade': 'ml', 'ativo': False}])
+db.semear('routines', [
+    {'id': 'r-afr', 'titulo': 'All-For-Reef', 'tipo': 'dosagem', 'product_id': 'p2', 'recorrencia': 'diaria', 'horario': '22:30:00', 'com_horario': False, 'ativa': True},
+    {'id': 'r-tpa', 'titulo': 'TPA', 'tipo': 'tpa', 'recorrencia': 'dias_da_semana', 'dias_semana': [DOW], 'horario': '19:00:00', 'com_horario': False, 'ativa': True, 'instrucao': '10 a 12 L'},
+    {'id': 'r-carv', 'titulo': 'Troca do carvão ativado', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_semanas', 'intervalo_n': 4, 'proxima_em': iso(-20, 22), 'horario': '19:00:00', 'com_horario': False, 'ativa': True},
+    {'id': 'r-off', 'titulo': 'Rotina desligada', 'tipo': 'outro', 'recorrencia': 'diaria', 'horario': '20:00:00', 'ativa': False}])
+db.semear('routine_logs', [
+    {'id': 'lg1', 'routine_id': 'r-carv', 'previsto_para': iso(8, 22), 'status': 'feito', 'feito_em': iso(8, 23)},
+    {'id': 'lg2', 'routine_id': 'r-carv', 'previsto_para': iso(36, 22), 'status': 'pulado'},
+    {'id': 'lg3', 'routine_id': 'r-afr', 'previsto_para': iso(1, 3), 'status': 'feito', 'feito_em': iso(1, 3)}])
+db.semear('water_changes', [{'id': 'w1', 'feita_em': iso(3, 22), 'litros': 14.5, 'sal': 'Blue Treasure Reef'}])
+db.semear('dosings', [{'id': 'd1', 'dosado_em': iso(2, 22), 'product_id': 'p1', 'quantidade': 36, 'unidade': 'g'},
+                      {'id': 'd2', 'dosado_em': iso(1, 3), 'product_id': 'p2', 'quantidade': 1.5, 'unidade': 'ml'}])
+db.semear('events', [{'id': 'e1', 'ocorrido_em': iso(4, 20), 'tipo': 'observacao', 'texto': 'Torch abriu bem'}])
+db.semear('livestock', [
+    {'id': 'l1', 'tipo': 'coral', 'nome_popular': 'Torch', 'categoria': 'LPS', 'quantidade': 6, 'status': 'ativo', 'adicionado_em': '2026-09-05', 'revisar': False},
+    {'id': 'l2', 'tipo': 'peixe', 'nome_popular': 'Palhaço', 'quantidade': 2, 'status': 'ativo', 'adicionado_em': (HOJE_LOCAL - dt.timedelta(days=3)).strftime('%Y-%m-%d'), 'revisar': False},
+    {'id': 'l3', 'tipo': 'coral', 'nome_popular': 'Hammer', 'categoria': 'LPS', 'quantidade': 1, 'status': 'vendido', 'removido_em': (HOJE_LOCAL - dt.timedelta(days=2)).strftime('%Y-%m-%d'), 'revisar': False}])
+db.semear('species_info', [{'id': 's1', 'livestock_id': 'l1', 'conteudo_json': {'nome_cientifico': 'Euphyllia glabrescens', 'dificuldade': 'média', 'conflitos': [{'com': 'Hammer', 'motivo': 'tentáculos'}]}, 'gerada_em': iso(30), 'confirmada_pelo_usuario': False}])
+db.semear('equipment', [{'id': 'q1', 'tipo': 'luminaria', 'marca': 'AI', 'modelo': 'Prime 16HD', 'ativo': True}])
+db.semear('health_cases', [{'id': 'hc0', 'tipo': 'observacao', 'titulo': 'Caso antigo', 'aberto_em': iso(40), 'fechado_em': iso(30), 'desfecho': 'recuperado'}])
+db.semear('finance_entries', [{'id': 'fe1', 'lancado_em': iso(5), 'tipo': 'despesa', 'valor': 120, 'descricao': 'Sal', 'categoria': 'sal', 'aquario': 'marinho', 'forma': 'pix', 'pago': True}])
+db.semear('alarms', [{'id': 'a1', 'titulo': 'Comida', 'hora': 8, 'minuto': 20, 'recorrencia': 'diaria', 'alto': True, 'ativo': True, 'avisar_iphone': False}])
+
+falhas = []; passos = 0
+def ok(cond, msg):
+    global passos
+    passos += 1
+    if not cond:
+        falhas.append(msg); print('  FALHOU:', msg)
+
+erros = []; funcoes = []
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='pt-BR', timezone_id='America/Sao_Paulo', accept_downloads=True,
+                        permissions=['clipboard-read', 'clipboard-write'])
+    pg = ctx.new_page()
+    pg.set_default_timeout(6000)
+    pg.on('pageerror', lambda e: erros.append('pageerror: ' + str(e)))
+    pg.on('console', lambda m: erros.append('console: ' + m.text) if m.type == 'error' else None)
+    pg.on('dialog', lambda d: d.accept())
+    def rota(route):
+        r = route.request
+        if '/auth/v1/token' in r.url:
+            return route.fulfill(status=200, content_type='application/json', body=json.dumps({'access_token': 'a', 'refresh_token': 'r', 'expires_in': 3600}))
+        st, corpo = db.tratar(r.method, r.url, r.post_data)
+        route.fulfill(status=st, content_type='application/json', body=json.dumps(corpo))
+    def rota_fn(route):
+        d = json.loads(route.request.post_data or '{}'); funcoes.append(d.get('mode'))
+        route.fulfill(status=200, content_type='application/json', body=json.dumps({'ok': True, 'message': 'Seus dados foram enviados para t@e.com.', 'key': 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'}))
+    pg.route('**/auth/v1/**', rota); pg.route('**/rest/v1/**', rota); pg.route('**/functions/v1/**', rota_fn)
+
+    W = lambda ms=450: pg.wait_for_timeout(ms)
+    def aba(n): pg.click(f'#abas button[data-aba="{n}"]'); W(250)
+    def mais(nome):
+        aba('mais')
+        if pg.locator('.voltar-mais').count(): pg.click('.voltar-mais'); W(200)
+        pg.locator('.bloco-mais').filter(has=pg.locator('.bloco-nome', has_text=nome)).first.click(); W(350)
+    def campo(rotulo, escopo='#folha-conteudo'): return pg.locator(f'{escopo} label.campo:has-text("{rotulo}") input, {escopo} label.campo:has-text("{rotulo}") textarea, {escopo} label.campo:has-text("{rotulo}") select').first
+    def toast(): return pg.inner_text('#toast')
+    def folha_aberta(): return 'hidden' not in (pg.get_attribute('#folha', 'class') or '')
+    def fechar():
+        if folha_aberta(): pg.click('#folha-fechar'); W(150)
+    def sec(nome): print('==', nome)
+    def foto(nome, cheia=False): pg.screenshot(path=f'/tmp/t_{nome}.png', full_page=cheia)
+
+    pg.goto('http://localhost:8777/index.html'); pg.wait_for_selector('#login:not(.hidden)'); W(300)
+    pg.fill('#email', 't@e.com'); pg.fill('#senha', 'x'); pg.click('#login-btn'); W(1500)
+
+    sec('Painel')
+    ok(pg.locator('#params .param').count() >= 4, 'painel sem cards de parametro')
+    ok(pg.locator('#hoje .item').count() >= 2, 'painel sem rotinas de hoje')
+    foto('painel')
+
+    sec('Medir pelo card (KH) com guia, data e observacao')
+    pg.click('#params .param >> nth=0'); W()
+    ok('Medir KH' in pg.inner_text('#folha-titulo'), 'folha Medir KH nao abriu')
+    pg.fill('#folha .kit-leitura input[type=number]', '0.40'); W(150)
+    ok('8,40' in pg.inner_text('#folha .kit-resultado'), 'guia KH 0,40 nao deu 8,40')
+    pg.click('#folha .kit-resultado button'); W(100)
+    ok(campo('KH (dKH)').input_value() == '8,4', 'Usar esse valor nao preencheu: ' + campo('KH (dKH)').input_value())
+    pg.click('#folha .quando button'); W(100)
+    ontem = (HOJE_LOCAL - dt.timedelta(days=1)).replace(hour=10, minute=30)
+    pg.fill('#folha .quando-data', ontem.strftime('%Y-%m-%dT%H:%M'))
+    campo('Observação').fill('depois da TPA')
+    n0 = len(db.vivos('water_tests'))
+    pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(700)
+    novos = [t for t in db.vivos('water_tests') if t.get('observacao') == 'depois da TPA']
+    ok(len(db.vivos('water_tests')) == n0 + 1 and len(novos) == 1, 'medir KH nao gravou')
+    if novos:
+        ok(abs(novos[0]['valor'] - 8.4) < 1e-9 and novos[0]['unidade'] == 'dKH', 'KH gravado errado: %r' % novos[0])
+        gm = dt.datetime.fromisoformat(novos[0]['medido_em'].replace('Z', '+00:00')).astimezone(dt.timezone(dt.timedelta(hours=-3)))
+        ok(gm.strftime('%d %H:%M') == ontem.strftime('%d %H:%M'), 'data escolhida nao foi a gravada: %s' % gm)
+    ok(not folha_aberta(), 'folha nao fechou depois de salvar')
+
+    sec('Registrar: teste com varios parametros')
+    aba('registrar')
+    pg.fill('#teste-kh', '8,1'); pg.fill('#teste-ca', '430'); pg.fill('#teste-salinidade', '25')
+    pg.fill('#registrar label.campo:has-text("Observação") input', 'rotina')
+    # o app recarrega ao voltar do bolso: o digitado nao pode sumir
+    pg.evaluate('recarregar()'); W(600)
+    ok(pg.input_value('#teste-kh') == '8,1' and pg.input_value('#teste-ca') == '430', 'recarregar apagou o que estava digitado no teste')
+    pg.check('#registrar label.linha-chave:has-text("duvidosa") input')
+    n0 = len(db.vivos('water_tests'))
+    pg.click('#salvar-teste'); W(700)
+    nv = db.vivos('water_tests')[n0:]
+    ok(len(nv) == 3, 'teste multiplo: esperava 3 linhas, veio %d (%s)' % (len(nv), toast()))
+    ok(all(x['observacao'] == 'rotina' and x['baixa_confianca'] is True for x in nv), 'teste multiplo sem observacao ou duvidosa')
+    ok(any(x['parametro'] == 'salinidade' and abs(x['valor'] - 1.025) < 1e-9 for x in nv), 'salinidade 25 nao virou 1,025')
+    ok(len({x['medido_em'] for x in nv}) == 1, 'medicoes do mesmo teste com horas diferentes')
+    ok(pg.input_value('#teste-kh') == '', 'formulario de teste nao limpou')
+    pg.fill('#teste-kh', 'abc'); pg.click('#salvar-teste'); W(300)
+    ok('inválido' in toast() and len(db.vivos('water_tests')) == n0 + 3, 'valor invalido passou')
+    pg.fill('#teste-kh', '')
+    foto('registrar_teste', True)
+
+    sec('Registrar: TPA completa')
+    pg.click('#r-abas .seg-item:has-text("TPA")'); W(250)
+    R = '#registrar'
+    campo('Litros trocados', R).fill('12'); campo('Salinidade da água nova', R).fill('25'); campo('Temperatura', R).fill('26,5')
+    ok(campo('Sal', R).input_value() != '' or True, '')
+    pg.click(f'{R} .chip:has-text("Balde")'); campo('Observação', R).fill('agua de 2 dias')
+    nl = len(db.vivos('routine_logs'))
+    pg.click('#salvar-tpa'); W(700)
+    tp = [t for t in db.vivos('water_changes') if t.get('observacao') == 'agua de 2 dias']
+    ok(len(tp) == 1, 'TPA nao gravou: ' + toast())
+    if tp:
+        t = tp[0]
+        ok(t['litros'] == 12 and abs(t['salinidade_nova_agua'] - 1.025) < 1e-9 and t['temperatura_nova_agua'] == 26.5 and t['metodo'] == 'Balde', 'TPA gravada errada: %r' % t)
+        ok(t['sal'] == 'Blue Treasure Reef', 'TPA sem o sal do aquario: %r' % t.get('sal'))
+    lg = db.vivos('routine_logs')[nl:]
+    ok(len(lg) == 1 and lg[0]['routine_id'] == 'r-tpa' and lg[0]['status'] == 'feito', 'TPA de hoje nao fechou a rotina de TPA: %r' % lg)
+    campo('Litros trocados', R).fill('0'); pg.click('#salvar-tpa'); W(250)
+    ok('litros' in toast().lower(), 'TPA com 0 L passou')
+    foto('registrar_tpa', True)
+
+    sec('Registrar: dose')
+    pg.click('#r-abas .seg-item:has-text("Dose")'); W(250)
+    ok(pg.locator('#dose-produto option').count() == 2, 'lista de produtos da dose deveria ter so os 2 ativos')
+    pg.select_option('#dose-produto', 'p1'); W(100)
+    ok('12,5' in (pg.get_attribute('#dose-qtd', 'placeholder') or ''), 'dose padrao do Magnesium para 125 L deveria ser 12,5: ' + str(pg.get_attribute('#dose-qtd', 'placeholder')))
+    n0 = len(db.vivos('dosings'))
+    pg.click('#salvar-dose'); W(700)
+    nd = db.vivos('dosings')[n0:]
+    ok(len(nd) == 1 and nd[0]['quantidade'] == 12.5 and nd[0]['unidade'] == 'g' and nd[0]['product_id'] == 'p1', 'dose em branco nao salvou a calculada: %r' % nd)
+    pg.select_option('#dose-produto', 'p2'); pg.fill('#dose-qtd', '2'); campo('Observação', R).fill('reforço')
+    pg.click('#salvar-dose'); W(700)
+    nd = db.vivos('dosings')[n0 + 1:]
+    ok(len(nd) == 1 and nd[0]['quantidade'] == 2 and nd[0]['observacao'] == 'reforço' and nd[0]['unidade'] == 'ml', 'dose digitada errada: %r' % nd)
+
+    sec('Registrar: nota')
+    pg.click('#r-abas .seg-item:has-text("Nota")'); W(250)
+    pg.click(f'{R} .chip:has-text("Problema")'); pg.fill('#nota-texto', 'Bomba parou 10 min')
+    pg.click('#salvar-nota'); W(700)
+    nn = [e for e in db.vivos('events') if e['texto'] == 'Bomba parou 10 min']
+    ok(len(nn) == 1 and nn[0]['tipo'] == 'problema', 'nota nao gravou com o tipo: %r' % nn)
+    pg.click('#salvar-nota'); W(250)
+    ok('Escreva' in toast(), 'nota vazia passou')
+    ok(pg.locator(f'{R} .lista .item').count() >= 2, 'ultimas notas nao aparecem embaixo do formulario')
+
+    sec('Jornal: filtrar, corrigir e apagar')
+    mais('Jornal')
+    total = pg.locator('#mais .lista .item').count()
+    ok(total >= 15, 'jornal com poucos itens: %d' % total)
+    pg.click('#mais .chip:has-text("TPAs")'); W(250)
+    ok(pg.locator('#mais .lista .item').count() == 2, 'filtro TPAs deveria mostrar 2')
+    pg.click('#mais .lista .item:has-text("14,5")'); W()
+    ok('Editar TPA' in pg.inner_text('#folha-titulo'), 'tocar na TPA nao abriu a edicao')
+    ok(campo('Litros trocados').input_value() == '14,5', 'edicao da TPA nao trouxe os litros')
+    campo('Litros trocados').fill('15'); pg.click('#folha .chip:has-text("Sifão")')
+    pg.click('#folha-conteudo #salvar-tpa'); W(700)
+    w1 = [t for t in db.t['water_changes'] if t['id'] == 'w1'][0]
+    ok(w1['litros'] == 15 and w1['metodo'] == 'Sifão' and w1['feita_em'][:16] == iso(3, 22)[:16], 'correcao da TPA errada: %r' % w1)
+    ok(len(db.vivos('routine_logs')) == nl + 1, 'corrigir TPA nao pode criar outro registro de rotina')
+    pg.click('#mais .chip:has-text("Doses")'); W(250)
+    pg.click('#mais .lista .item:has-text("36")'); W()
+    ok(pg.input_value('#folha #dose-produto') == 'p1', 'edicao da dose nao trouxe o produto')
+    pg.click('#folha-conteudo button:has-text("Apagar esta dose")'); W(700)
+    ok([d for d in db.t['dosings'] if d['id'] == 'd1'][0]['deleted_at'] is not None, 'apagar dose nao marcou deleted_at')
+    ok(pg.locator('#mais .lista .item:has-text("36")').count() == 0, 'dose apagada continua no jornal')
+    pg.click('#mais .chip:has-text("Notas")'); W(250)
+    pg.click('#mais .lista .item:has-text("Torch abriu bem")'); W()
+    pg.fill('#folha #nota-texto', 'Torch abriu muito bem'); pg.click('#folha .chip:has-text("Alimentação")')
+    pg.click('#folha-conteudo #salvar-nota'); W(700)
+    e1 = [e for e in db.t['events'] if e['id'] == 'e1'][0]
+    ok(e1['texto'] == 'Torch abriu muito bem' and e1['tipo'] == 'alimentacao', 'correcao da nota errada: %r' % e1)
+    pg.click('#mais .chip:has-text("Testes")'); W(250)
+    pg.click('#mais .lista .item:has-text("Magnésio: 1290")'); W()
+    pg.click('#folha .chip:has-text("Cálcio")'); campo('Valor').fill('445')
+    pg.click('#folha-conteudo button:has-text("Salvar correção")'); W(700)
+    wt = [t for t in db.t['water_tests'] if t['id'] == 'wt8'][0]
+    ok(wt['parametro'] == 'ca' and wt['valor'] == 445 and wt['unidade'] == 'ppm', 'trocar parametro do teste errado: %r' % wt)
+    pg.click('#mais .chip:has-text("Finanças")'); W(250)
+    pg.click('#mais .lista .item >> nth=0'); W()
+    ok(folha_aberta(), 'tocar no lancamento do jornal nao abriu'); fechar()
+    pg.click('#mais .chip:has-text("Tudo")'); W(200)
+    foto('jornal', True)
+
+    sec('Painel: ultimos registros abrem para corrigir')
+    aba('painel')
+    pg.click('#resumo .item:has-text("Última TPA")'); W()
+    ok('Editar TPA' in pg.inner_text('#folha-titulo'), 'ultima TPA do painel nao abre'); fechar()
+    pg.click('#resumo .item:has-text("Última dose")'); W()
+    ok('Editar dose' in pg.inner_text('#folha-titulo'), 'ultima dose do painel nao abre'); fechar()
+
+    sec('Painel: marcar rotina de dosagem como feita')
+    antes_l = len(db.vivos('routine_logs')); antes_d = len(db.vivos('dosings'))
+    it = pg.locator('#hoje .item:has-text("All-For-Reef")').first
+    ok(it.count() == 1, 'rotina All-For-Reef nao esta no painel')
+    it.locator('button').first.click(); W(800)
+    ok(len(db.vivos('routine_logs')) == antes_l + 1, 'marcar feito nao gravou o registro da rotina')
+    ok(len(db.vivos('dosings')) == antes_d + 1, 'marcar dosagem feita nao gravou a dose')
+
+    sec('Saude: caso, entradas, fechar, reabrir, apagar')
+    mais('Saúde')
+    ok(pg.locator('#mais .lista .item:has-text("Caso antigo")').count() == 1, 'historico de casos nao aparece')
+    pg.click('#mais button:has-text("Nova observação")'); W()
+    pg.click('#folha .chip:has-text("Tratamento")'); campo('Título').fill('Palhaço com pontos brancos')
+    campo('Habitante').select_option('l2'); campo('Observação').fill('apareceu hoje')
+    pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(800)
+    cs = [c for c in db.vivos('health_cases') if c['titulo'] == 'Palhaço com pontos brancos']
+    ok(len(cs) == 1 and cs[0]['tipo'] == 'tratamento' and cs[0]['livestock_id'] == 'l2' and cs[0]['observacao'] == 'apareceu hoje', 'caso nao gravou certo: %r' % cs)
+    ok('Palhaço com pontos brancos' in pg.inner_text('#folha-titulo'), 'depois de criar nao abriu o detalhe do caso')
+    cid = cs[0]['id'] if cs else ''
+    campo('O que você observou').fill('Comeu bem'); campo('Produto usado').select_option('p1')
+    pg.click('#folha-conteudo button:has-text("Adicionar entrada")'); W(800)
+    en = [e for e in db.vivos('health_entries') if e['case_id'] == cid]
+    ok(len(en) == 1 and en[0]['texto'] == 'Comeu bem' and en[0]['product_id'] == 'p1', 'entrada nao gravou: %r' % en)
+    ok('Comeu bem' in pg.inner_text('#folha-conteudo') and 'entradas · 1' in pg.inner_text('#folha-conteudo').lower(), 'entrada nao apareceu no caso')
+    campo('O que você observou').fill('Segunda'); pg.click('#folha-conteudo button:has-text("Adicionar entrada")'); W(800)
+    pg.locator('#folha-conteudo .entrada:has-text("Segunda") button').click(); W(800)
+    ok(len([e for e in db.vivos('health_entries') if e['case_id'] == cid]) == 1, 'apagar entrada nao funcionou')
+    foto('caso', True)
+    pg.click('#folha-conteudo .chip:has-text("Recuperado")'); W(800)
+    c = [c for c in db.t['health_cases'] if c['id'] == cid][0]
+    ok(c['fechado_em'] is not None and c['desfecho'] == 'recuperado', 'fechar caso nao gravou')
+    ok(pg.locator('#folha-conteudo button:has-text("Adicionar entrada")').count() == 0, 'caso fechado ainda aceita entrada')
+    pg.click('#folha-conteudo button:has-text("Reabrir")'); W(800)
+    ok(c['fechado_em'] is None and c['desfecho'] is None, 'reabrir nao limpou o fechamento')
+    pg.click('#folha-conteudo button:has-text("Editar")'); W()
+    campo('Título').fill('Palhaço com íctio'); pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(800)
+    ok(c['titulo'] == 'Palhaço com íctio' and c['livestock_id'] == 'l2', 'editar caso errado: %r' % c)
+    pg.click('#folha-conteudo button:has-text("Editar")'); W()
+    pg.click('#folha-conteudo button:has-text("Apagar caso")'); W(800)
+    ok(c['deleted_at'] is not None and not folha_aberta(), 'apagar caso nao funcionou')
+
+    sec('Quarentena: comeca, lanca lembretes, fecha e tira os futuros')
+    pg.click('#mais .lista .item:has-text("Cobre")'); W()
+    ok('Nova quarentena' in pg.inner_text('#folha-titulo'), 'folha da quarentena nao abriu')
+    ok('20 gotas para 40 L' in pg.inner_text('#folha-conteudo'), 'dia a dia do cobre para 40 L errado')
+    campo('Aquário de quarentena').fill('60'); W(200)
+    ok('30 gotas para 60 L' in pg.inner_text('#folha-conteudo'), 'dia a dia nao recalculou para 60 L')
+    pg.click('#folha .chip:has-text("Troca de tanques")'); W(200)
+    ok('Tanque 1' in pg.inner_text('#folha-conteudo'), 'trocar de protocolo nao redesenhou')
+    pg.click('#folha .chip:has-text("Cobre")'); W(200)
+    pg.click('#folha .chip:has-text("Palhaço")');
+    nr = len(db.vivos('routines'))
+    foto('quarentena', True)
+    pg.click('#folha-conteudo button:has-text("Começar e lançar")'); W(1200)
+    qc = [c for c in db.vivos('health_cases') if c['tipo'] == 'quarentena']
+    ok(len(qc) == 1 and qc[0]['titulo'] == 'Quarentena (Cobre) · Palhaço', 'caso de quarentena errado: %r' % [c['titulo'] for c in qc])
+    ok(qc and re.fullmatch(r'#protocolo:cobre #litros:60 #inicio:\d{4}-\d{2}-\d{2}', qc[0]['observacao'] or '') is not None, 'marcas da quarentena erradas: %r' % (qc and qc[0]['observacao']))
+    lem = db.vivos('routines')[nr:]
+    ok(len(lem) == 30, 'cobre deveria lancar 30 lembretes, lancou %d' % len(lem))
+    ok(all(l['recorrencia'] == 'unica' and l['tipo'] == 'outro' and f"[q:{qc[0]['id']}]" in l['instrucao'] and l['horario'] == '20:00' for l in lem), 'lembretes da quarentena mal formados')
+    ok('Hoje é o dia 0' in pg.inner_text('#folha-conteudo') and 'Dia a dia do protocolo' in pg.inner_text('#folha-conteudo'), 'detalhe da quarentena sem o plano')
+    foto('quarentena_caso', True)
+    pg.click('#folha-conteudo .chip:has-text("Transferido")'); W(1500)
+    ok(len(db.vivos('routines')) == nr, 'fechar a quarentena deveria tirar os 30 lembretes futuros; sobraram %d' % (len(db.vivos('routines')) - nr))
+    fechar()
+
+    sec('Aquario: ficha, caso pelo habitante e protocolo de entrada')
+    mais('Aquário')
+    pg.click('#mais .lista .item:has-text("Torch")'); W()
+    txt = pg.inner_text('#folha-conteudo')
+    ok('Ficha da espécie' in txt and 'Protocolo de entrada' in txt and 'Abrir caso de saúde' in txt, 'ficha do habitante incompleta')
+    pg.click('#folha .ficha-especie summary'); W(150)
+    ok('Euphyllia glabrescens' in pg.inner_text('#folha .ficha-especie') and 'Hammer: tentáculos' in pg.inner_text('#folha .ficha-especie'), 'conteudo da ficha da especie nao apareceu')
+    pg.click('#folha .ficha-especie button:has-text("Conferi")'); W(800)
+    ok(db.t['species_info'][0]['confirmada_pelo_usuario'] is True, 'conferir ficha nao gravou')
+    pg.click('#mais .lista .item:has-text("Torch")'); W()
+    pg.click('#folha-conteudo button:has-text("Protocolo de entrada")'); W()
+    pg.locator('#folha .passo-coral input').nth(0).check(); pg.locator('#folha .passo-coral input').nth(1).check()
+    pg.click('#folha-conteudo button:has-text("Abrir caso de observação")'); W(800)
+    ce = [c for c in db.vivos('health_cases') if c['titulo'] == 'Entrada: Torch']
+    ok(len(ce) == 1 and ce[0]['livestock_id'] == 'l1' and 'Etapas marcadas: 2 de 7' in ce[0]['observacao'], 'caso de entrada do coral errado: %r' % ce)
+    fechar()
+    pg.click('#mais .lista .item:has-text("Torch")'); W()
+    ok('Entrada: Torch' in pg.inner_text('#folha-conteudo'), 'caso nao aparece na ficha do habitante')
+    pg.click('#folha-conteudo button:has-text("Abrir caso de saúde")'); W()
+    ok(campo('Habitante').input_value() == 'l1', 'novo caso pelo habitante nao veio com ele escolhido'); fechar()
+    # cadastro continua funcionando
+    pg.click('#mais button:has-text("Adicionar")'); W()
+    campo('Nome popular').fill('Zoa teste'); pg.click('#folha-conteudo button.primary'); W(800)
+    ok(any(h['nome_popular'] == 'Zoa teste' for h in db.vivos('livestock')), 'novo habitante nao gravou: ' + toast())
+
+    sec('Rotinas: historico')
+    mais('Rotinas')
+    pg.click('#mais .corpo:has-text("Troca do carvão ativado")'); W()
+    pg.click('#folha-conteudo button:has-text("Histórico desta rotina")'); W(600)
+    t = pg.inner_text('#folha-conteudo')
+    ok('1 feita, 1 pulada em 2 registros' in t, 'historico da rotina errado: ' + t[:120])
+    foto('rotina_historico')
+    pg.click('#folha-conteudo button:has-text("Voltar para a rotina")'); W()
+    ok('Editar rotina' in pg.inner_text('#folha-titulo'), 'voltar do historico nao reabriu a rotina'); fechar()
+
+    sec('Calculadoras')
+    mais('Calculadoras')
+    t = pg.inner_text('#mais')
+    ok(all(x in t.lower() for x in ('mistura de sal', 'referência do sal', 'correção de kh', 'all-for-reef: quanto sobe')), 'calculadoras faltando')
+    ok('KH 8,01' in t and 'Cálcio 416' in t and 'Magnésio 1248' in t, 'referencia do sal a 1,026 errada')
+    S = '#mais'
+    # Mg: o ultimo confiavel virou calcio na correcao acima, entao sobra o 1200
+    ok(campo('Valor atual', S).input_value() == '1200', 'correcao nao trouxe o ultimo Mg: ' + campo('Valor atual', S).input_value())
+    campo('Valor atual', S).fill('1290'); W(150)
+    t = pg.inner_text('#mais')
+    ok('63 g no total' in t and 'Divida em 2 dias: 31 g por dia' in t, 'correcao de Mg errada')
+    pg.click('#mais .chip:has-text("KH")'); W(200)
+    campo('Valor atual', S).fill('7'); W(150)
+    ok('25 ml no total' in pg.inner_text('#mais') and 'Divida em 2 dias' in pg.inner_text('#mais'), 'correcao de KH (KH Plus) errada')
+    campo('Dose por dia', S).fill('3'); W(150)
+    ok('KH +0,13 dKH' in pg.inner_text('#mais') and 'Ca +1 ppm' in pg.inner_text('#mais'), 'All-For-Reef errado')
+    campo('Água de osmose', S).fill('20'); W(150)
+    ok('740 g de sal' in pg.inner_text('#mais'), 'mistura de sal errada')
+    pg.evaluate('recarregar()'); W(700)
+    ok(campo('Água de osmose', S).input_value() == '20' and campo('Dose por dia', S).input_value() == '3' and campo('Valor atual', S).input_value() == '7', 'recarregar apagou o que estava nas calculadoras')
+    foto('calculadoras', True)
+
+    sec('Ajustes: aquario, faixas, exportar, sair')
+    mais('Ajustes')
+    pg.click('#mais .lista .item:has-text("Luluco Reef")'); W()
+    campo('Volume de dosagem').fill('130'); pg.click('#folha-conteudo button.primary'); W(800)
+    ok(db.t['tank_config'][0]['volume_dosagem_l'] == 130 and db.t['tank_config'][0]['nome'] == 'Luluco Reef', 'volume nao gravou')
+    ok('130 L' in pg.inner_text('#mais'), 'tela de ajustes nao mostra o volume novo')
+    pg.click('#mais .lista .item:has-text("KH")'); W()
+    campo('Ideal, mínimo').fill('7,8'); pg.click('#folha-conteudo button.primary'); W(800)
+    fk = [r for r in db.t['param_ranges'] if r['id'] == 'f-kh'][0]
+    ok(fk['ideal_min'] == 7.8 and fk['ideal_max'] == 9 and fk['alerta_min'] == 7, 'faixa do KH nao gravou: %r' % fk)
+    pg.click('#mais .lista .item:has-text("KH")'); W()
+    campo('Ideal, mínimo').fill('12'); pg.click('#folha-conteudo button.primary'); W(300)
+    ok('ordem' in toast() and fk['ideal_min'] == 7.8, 'faixa fora de ordem passou'); fechar()
+    pg.click('#mais .lista .item:has-text("Salinidade")'); W()
+    ok(campo('Ideal, máximo').input_value() == '1,026', 'faixa de salinidade mal formatada');
+    campo('Ideal, máximo').fill('26'); pg.click('#folha-conteudo button.primary'); W(800)
+    ok(abs([r for r in db.t['param_ranges'] if r['id'] == 'f-sal'][0]['ideal_max'] - 1.026) < 1e-9, 'faixa de salinidade abreviada gravou errado')
+    with pg.expect_download() as dl:
+        pg.click('#mais .chip:has-text("Testes de água")')
+    csv = open(dl.value.path(), encoding='utf-8-sig').read()
+    ok(csv.splitlines()[0].startswith('id;') and 'medido_em' in csv.splitlines()[0] and 'user_id' not in csv and len(csv.splitlines()) == len(db.vivos('water_tests')) + 1, 'CSV de testes errado: ' + csv[:100])
+    ok('8,4' in csv, 'CSV sem virgula decimal')
+    with pg.expect_download() as dl:
+        pg.click('#mais .chip:has-text("Doses")')
+    ok('produto' in open(dl.value.path(), encoding='utf-8-sig').read().splitlines()[0], 'CSV de doses sem o nome do produto')
+    pg.click('#mais button:has-text("Enviar tudo para o meu e-mail")'); W(500)
+    ok('export' in funcoes and 'enviados' in toast(), 'exportar por e-mail nao chamou a funcao')
+    foto('ajustes', True)
+
+    sec('Relatorio')
+    mais('Relatório')
+    textos = {}
+    for nv in ('Resumido', 'Médio', 'Completo'):
+        pg.click(f'#mais .seg-item:has-text("{nv}")'); W(200)
+        for per in ('7 dias', '30 dias', '90 dias'):
+            pg.click(f'#mais .seg-item:has-text("{per}")'); W(150)
+            tx = pg.evaluate('montarRelatorio(rNivel, Number(rPeriodo), rSecoes)')
+            textos[(nv, per)] = tx
+            ok(not re.search(r'undefined|NaN|null|\[object', tx), f'relatorio {nv}/{per} com lixo: ' + str(re.findall(r'.{0,25}(?:undefined|NaN|null|\[object).{0,15}', tx)[:2]))
+        foto('relatorio_' + nv.lower(), True)
+    r = textos[('Resumido', '7 dias')]
+    ok('*Parâmetros*' in r and 'KH: *7,85 dKH* ✅ · ↓ 0,55 desde 01/12'.split(' desde')[0] in r and 'Última TPA' in r and 'O que foi feito' not in r, 'resumido errado:\n' + r)
+    m = textos[('Médio', '7 dias')]
+    ok('_Últimos 7 dias_' in m and '*O que foi feito* (7 dias)' in m and '*Produtos em uso*' in m and 'All-For-Reef: 1,56 ml, todo dia' in m and '2 TPAs, 27 L' in m, 'medio errado:\n' + m)
+    ok('Entrou: 2× Palhaço' in m and 'Saiu: Hammer (vendido)' in m, 'medio sem entrada e saida de habitantes:\n' + m)
+    c = textos[('Completo', '30 dias')]
+    ok(all(x in c for x in ('*Dia a dia*', '*Rotinas*', '*Habitantes*', '*Notas e saúde*', 'faixa ideal', 'medições:', 'leituras duvidosas')), 'completo sem alguma secao')
+    ok('Troca do carvão ativado: a cada 4 semanas (1 feita)' in c and 'TPA de 15 L' in c and 'Corais (' in c, 'completo com detalhe errado')
+    pg.click('#mais .seg-item:has-text("Resumido")'); W(150); pg.click('#mais .seg-item:has-text("7 dias")'); W(150)
+    pg.click('#mais .chip:has-text("Habitantes")'); W(200)
+    ok('*Habitantes*' in pg.inner_text('#rel-previa') or 'Habitantes' in pg.inner_text('#rel-previa'), 'ligar secao nao entrou na previa')
+    ok(pg.locator('#rel-previa b').count() >= 3, 'previa sem negrito')
+    pg.click('#rel-copiar'); W(300)
+    cola = pg.evaluate('navigator.clipboard.readText()')
+    ok(cola == pg.evaluate('montarRelatorio(rNivel, Number(rPeriodo), rSecoes)') and '*Parâmetros*' in cola, 'copiar nao pos o relatorio na area de transferencia')
+    ok('Copiado' in toast(), 'sem aviso de copiado')
+    print('\n----- RESUMIDO -----\n' + textos[('Resumido', '7 dias')] + '\n----- MEDIO 7 -----\n' + m + '\n----- COMPLETO 7 -----\n' + textos[('Completo', '7 dias')] + '\n-----')
+
+    sec('Financas: gasto, deposito, lista de compras')
+    aba('financas'); pg.click('#f-abas button >> nth=0'); W(200)
+    n0 = len(db.vivos('finance_entries'))
+    pg.click('#financas button:has-text("Novo lançamento")'); W()
+    pg.fill('#folha-conteudo input[placeholder="Descrição"]', 'Ração'); pg.fill('#folha-conteudo input[placeholder="Valor"]', '45.5')
+    pg.click('#folha .chip:has-text("Alimentação")'); pg.click('#folha-conteudo button.primary'); W(800)
+    fe = db.vivos('finance_entries')[n0:]
+    ok(len(fe) == 1 and fe[0]['valor'] == 45.5 and fe[0]['tipo'] == 'despesa' and fe[0]['descricao'] == 'Ração', 'gasto nao gravou: %r %s' % (fe, toast()))
+    ok('Ração' in pg.inner_text('#financas'), 'gasto nao aparece no resumo')
+    pg.click('#financas .item:has-text("Ração")'); W()
+    ok(folha_aberta() and pg.input_value('#folha-conteudo input[placeholder="Descrição"]') == 'Ração', 'lancamento nao abre para editar')
+    pg.fill('#folha-conteudo input[placeholder="Valor"]', '50'); pg.click('#folha-conteudo button.primary'); W(800)
+    ok(fe and fe[0]['valor'] == 50, 'editar gasto nao gravou')
+    pg.click('#f-abas button:has-text("Caixinha")'); W(250)
+    pg.click('#financas button:has-text("Depositar")'); W()
+    pg.fill('#folha-conteudo input[placeholder="Valor"]', '200'); pg.click('#folha-conteudo button.primary'); W(800)
+    ok(any(e['tipo'] == 'aporte' and e['valor'] == 200 for e in db.vivos('finance_entries')), 'deposito nao gravou: ' + toast())
+    pg.click('#f-abas button:has-text("Lista de compras")'); W(250)
+    pg.click('#financas button:has-text("Novo item")'); W()
+    pg.locator('#folha-conteudo input[type=text]').first.fill('Refratômetro'); pg.click('#folha-conteudo button.primary'); W(800)
+    ok(any(i['nome'] == 'Refratômetro' for i in db.vivos('shopping_items')), 'item da lista de compras nao gravou: ' + toast())
+    ok('Refratômetro' in pg.inner_text('#financas'), 'item nao aparece na lista'); fechar()
+
+    sec('Alarmes e timers')
+    mais('Alarmes'); W(500)
+    pg.click('#mais button:has-text("10 min")'); W(900)
+    tm = db.vivos('timers')
+    ok(len(tm) == 1 and tm[0]['termina_em'], 'timer nao gravou: ' + toast())
+    ok(pg.locator('#mais button:has-text("Cancelar"), #mais button:has-text("Parar"), #mais button:has-text("Encerrar")').count() >= 1 or 'min' in pg.inner_text('#mais'), 'timer nao aparece contando')
+    pg.click('#mais button:has-text("Novo alarme")'); W()
+    pg.locator('#folha-conteudo input[type=text]').first.fill('Desligar skimmer') if pg.locator('#folha-conteudo input[type=text]').count() else None
+    pg.fill('#folha-conteudo input[type=time]', '21:15'); pg.click('#folha-conteudo button.primary'); W(900)
+    al = [a for a in db.vivos('alarms') if a['hora'] == 21 and a['minuto'] == 15]
+    ok(len(al) == 1, 'alarme novo nao gravou: ' + toast())
+    pg.locator('#mais .item:has-text("08:20") button:has-text("Desligar")').click(); W(900)
+    ok([a for a in db.t['alarms'] if a['id'] == 'a1'][0]['ativo'] is False, 'desligar alarme nao gravou')
+    pg.click('#mais button:has-text("Parar o toque no tablet")'); W(700)
+    ok(db.t['tank_config'][0].get('parar_toque_em'), 'parar o toque nao gravou')
+
+    sec('Rotinas: criar, desligar, apagar')
+    mais('Rotinas')
+    nr = len(db.vivos('routines'))
+    pg.click('#mais button:has-text("Nova rotina")'); W()
+    pg.click('#folha .chip:has-text("Manutenção")'); W(150)
+    pg.locator('#folha-conteudo label.campo:has-text("Título") input, #folha-conteudo input[type=text]').first.fill('Limpar skimmer')
+    pg.click('#folha-conteudo button.primary'); W(900)
+    rn = [r for r in db.vivos('routines') if r['titulo'] == 'Limpar skimmer']
+    ok(len(rn) == 1 and rn[0]['tipo'] == 'manutencao', 'rotina nova nao gravou: ' + toast())
+    pg.locator('#mais .item:has-text("Limpar skimmer") button:has-text("Desligar")').click(); W(900)
+    ok(rn and rn[0]['ativa'] is False, 'desligar rotina nao gravou')
+    pg.click('#mais .corpo:has-text("Limpar skimmer")'); W()
+    pg.click('#folha-conteudo button:has-text("Apagar rotina")'); W(900)
+    ok(rn and rn[0]['deleted_at'] is not None, 'apagar rotina nao gravou')
+
+    sec('Produtos e equipamentos')
+    mais('Produtos')
+    pg.click('#mais button:has-text("Adicionar produto")'); W()
+    pg.locator('#folha-conteudo input[type=text]').first.fill('KH Plus'); pg.click('#folha-conteudo button.primary'); W(900)
+    ok(any(x['nome'] == 'KH Plus' for x in db.vivos('products')), 'produto novo nao gravou: ' + toast())
+    pg.click('#mais .item:has-text("Magnesium")'); W(); ok(folha_aberta(), 'produto nao abre para editar'); fechar()
+    mais('Equipamentos')
+    pg.click('#mais button:has-text("Adicionar equipamento")'); W()
+    pg.locator('#folha-conteudo input[type=text]').first.fill('Jebao'); pg.click('#folha-conteudo button.primary'); W(900)
+    ok(len(db.vivos('equipment')) == 2, 'equipamento novo nao gravou: ' + toast())
+
+    sec('Agenda e graficos')
+    mais('Agenda')
+    pg.locator('#mais .mes button').nth(20).click(); W(300)
+    pg.click('#mais button:has-text("Marcar atividade neste dia")'); W()
+    ok(folha_aberta(), 'marcar atividade nao abriu')
+    pg.locator('#folha-conteudo input[type=text]').first.fill('Comprar sal'); pg.click('#folha-conteudo button.primary'); W(900)
+    ok(any(r['titulo'] == 'Comprar sal' and r['recorrencia'] == 'unica' for r in db.vivos('routines')), 'atividade da agenda nao gravou: ' + toast())
+    aba('graficos')
+    for per in ('7 dias', '90 dias', '1 ano', '30 dias'):
+        pg.click(f'#g-periodo button:has-text("{per}")'); W(200)
+        ok(pg.locator('#graficos svg').count() >= 1, f'graficos em {per} sem desenho')
+    pg.click('#g-escolha button:has-text("Salinidade")'); W(200)
+    ok(pg.locator('#g-multi svg').count() >= 1, 'grafico de comparacao sumiu')
+
+    sec('O resto abre sem erro')
+    for nome, espera in (('Agenda', '.mes'), ('Equipamentos', '.lista'), ('Produtos', '.lista'), ('Alarmes', '#mais'), ('Avisos', '#mais')):
+        mais(nome); ok(pg.locator(f'#mais {espera}' if espera != '#mais' else '#mais').count() >= 1 and len(pg.inner_text('#mais')) > 20, f'{nome} nao abriu')
+    aba('graficos'); ok(pg.locator('#graficos svg').count() >= 1, 'graficos sem desenho')
+    aba('financas'); ok(len(pg.inner_text('#financas')) > 20, 'financas vazia')
+    aba('painel'); ok('7,85' in pg.inner_text('#params'), 'painel nao mostra o KH novo: ' + pg.inner_text('#params')[:80])
+
+    sec('Sair da conta')
+    mais('Ajustes')
+    pg.click('#mais button:has-text("Sair da conta")'); W(400)
+    ok(pg.is_visible('#login') and not pg.is_visible('#app'), 'sair nao voltou para o login')
+    ok(pg.evaluate('localStorage.getItem("luluco_sessao")') is None, 'sessao continuou guardada')
+    b.close()
+
+print('\npassos conferidos:', passos)
+print('erros de pagina:', erros)
+print('erros do banco de mentira:', db.erros)
+print('FALHAS:', len(falhas))
+for f in falhas: print(' -', f)
+sys.exit(1 if (falhas or erros or db.erros) else 0)

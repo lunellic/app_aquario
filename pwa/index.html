@@ -58,42 +58,8 @@
 
     <!-- registrar -->
     <section id="aba-registrar" class="aba hidden">
-      <h3>Teste de água</h3>
-      <div class="card">
-        <div id="campos-teste" class="campos"></div>
-        <label class="linha-check"><input type="checkbox" id="baixa"> Leitura duvidosa (não entra nos alertas)</label>
-        <button class="primary" id="salvar-teste">Salvar teste</button>
-      </div>
-
-      <h3>TPA</h3>
-      <div class="card">
-        <label>Litros trocados
-          <input id="tpa-litros" type="number" inputmode="decimal" step="0.5" placeholder="12">
-        </label>
-        <label>Observação
-          <input id="tpa-obs" type="text" placeholder="opcional">
-        </label>
-        <button class="primary" id="salvar-tpa">Salvar TPA</button>
-      </div>
-
-      <h3>Dose avulsa</h3>
-      <div class="card">
-        <label>Produto
-          <select id="dose-produto"></select>
-        </label>
-        <label>Quantidade
-          <input id="dose-qtd" type="number" inputmode="decimal" step="0.01" placeholder="calculada para o volume">
-        </label>
-        <button class="primary" id="salvar-dose">Salvar dose</button>
-      </div>
-
-      <h3>Nota no jornal</h3>
-      <div class="card">
-        <label>O que aconteceu
-          <textarea id="nota-texto" rows="3" placeholder="Ex.: torch abriu bem hoje"></textarea>
-        </label>
-        <button class="primary" id="salvar-nota">Salvar nota</button>
-      </div>
+      <div id="r-abas"></div>
+      <div id="registrar"></div>
     </section>
 
     <!-- graficos -->
@@ -157,6 +123,10 @@
 <script src="relogios.js"></script>
 <script src="rotinas.js"></script>
 <script src="testkits.js"></script>
+<script src="registrar.js"></script>
+<script src="saude.js"></script>
+<script src="calc.js"></script>
+<script src="ajustes.js"></script>
 <script>iniciarApp();</script>
 </body>
 </html>

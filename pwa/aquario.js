@@ -177,6 +177,7 @@ function folhaHabitante(h) {
     c.appendChild(salvar);
 
     if (!h) return;
+    fichaDoHabitante(c, h);
     // Saida e morte mudam o status e guardam a data: o habitante sai da lista mas fica no
     // historico, como no tablet. Apagar e so para cadastro errado.
     const linha = el('div', 'linha-botoes');
@@ -204,6 +205,62 @@ function folhaHabitante(h) {
     };
     c.appendChild(apagarB);
   });
+}
+
+/** O que o tablet mostra na pagina do habitante: saude, ficha da especie e protocolo de entrada. */
+function fichaDoHabitante(c, h) {
+  const meus = dados.casos.filter((x) => x.livestock_id === h.id);
+  c.appendChild(el('div', 'eyebrow', 'Saúde'));
+  meus.forEach((cs) => {
+    const it = el('button', 'medicao');
+    it.appendChild(el('span', 'medicao-valor', cs.titulo));
+    it.appendChild(el('span', 'medicao-data largo', cs.fechado_em ? 'fechado' : 'em aberto'));
+    it.appendChild(el('span', 'medicao-seta', '›'));
+    it.onclick = () => folhaCaso(cs.id);
+    c.appendChild(it);
+  });
+  const linha = el('div', 'linha-botoes');
+  const novo = el('button', null, 'Abrir caso de saúde');
+  novo.onclick = () => folhaCasoForm(null, h.id);
+  linha.appendChild(novo);
+  if (h.tipo === 'coral' && h.status === 'ativo') {
+    const pr = el('button', null, 'Protocolo de entrada');
+    pr.onclick = () => folhaProtocoloCoral(h);
+    linha.appendChild(pr);
+  }
+  c.appendChild(linha);
+
+  const ficha = (dados.fichas || []).filter((f) => f.livestock_id === h.id).sort((a, b) => new Date(b.gerada_em) - new Date(a.gerada_em))[0];
+  if (!ficha) return;
+  let o = ficha.conteudo_json;
+  if (typeof o === 'string') { try { o = JSON.parse(o); } catch (_) { o = null; } }
+  if (!o) return;
+  const det = document.createElement('details');
+  det.className = 'ficha-especie';
+  det.appendChild(el('summary', null, `Ficha da espécie (${ficha.confirmada_pelo_usuario ? 'conferida por você' : 'gerada por IA, confira'})`));
+  const campoF = (rot, v) => { if (v != null && String(v).trim()) det.appendChild(el('div', 'sub', `${rot}: ${v}`)); };
+  campoF('Nome científico provável', o.nome_cientifico);
+  campoF('Tipo', o.tipo);
+  campoF('Dificuldade', o.dificuldade);
+  campoF('Agressividade', o.agressividade);
+  campoF('Alcance de tentáculos/pólipos', o.alcance_tentaculos);
+  campoF('Distância recomendada', o.distancia_recomendada);
+  if (o.volume_minimo_l != null) campoF('Volume mínimo', `${Math.round(Number(o.volume_minimo_l))} L`);
+  campoF('Parâmetros', o.parametros);
+  campoF('Iluminação', o.iluminacao);
+  campoF('Fluxo', o.fluxo);
+  campoF('Compatibilidade', o.compatibilidade);
+  if (Array.isArray(o.conflitos) && o.conflitos.length) {
+    det.appendChild(el('div', 'sub aviso-txt', 'Conflitos com o inventário:'));
+    o.conflitos.forEach((x) => { if (x) det.appendChild(el('div', 'sub', `· ${x.com || ''}: ${x.motivo || ''}`)); });
+  }
+  campoF('Observações', o.observacoes);
+  if (!ficha.confirmada_pelo_usuario) {
+    const ok = el('button', 'mini', 'Conferi, está certa');
+    ok.onclick = async () => { if (await gravar(() => atualizar('species_info', ficha.id, { confirmada_pelo_usuario: true }), 'Ficha conferida.')) fecharFolha(); };
+    det.appendChild(ok);
+  }
+  c.appendChild(det);
 }
 
 // ---------------------------------------------------------------- equipamentos
@@ -336,7 +393,11 @@ function folhaProduto(p) {
  *   balde forte: agua de osmose = litros x ((medido - 1) / (alvo - 1) - 1)
  * O "g/L do seu sal" fica guardado neste aparelho.
  */
+// o digitado sobrevive a tela ser redesenhada (o app recarrega ao voltar do bolso)
+const salEstado = { litros: '15', alvo: '1,025', vol: '15', med: '', quer: '1,025' };
+
 function desenharSal(caixa) {
+  caixa.appendChild(el('h3', null, 'Mistura de sal'));
   let gpl = 37;
   try { gpl = Number(localStorage.getItem('sal_gpl')) || 37; } catch (_) { /* navegador sem armazenamento */ }
 
@@ -347,17 +408,17 @@ function desenharSal(caixa) {
 
   const nova = el('div', 'card');
   nova.appendChild(el('div', 'eyebrow', 'Preparar água nova'));
-  const litros = campo(nova, 'Água de osmose (L)', '15', 'numero');
-  const alvo = campo(nova, 'Salinidade alvo', '1,025', 'numero');
+  const litros = campo(nova, 'Água de osmose (L)', salEstado.litros, 'numero');
+  const alvo = campo(nova, 'Salinidade alvo', salEstado.alvo, 'numero');
   const r1 = el('div', 'resultado');
   nova.appendChild(r1);
   caixa.appendChild(nova);
 
   const balde = el('div', 'card');
   balde.appendChild(el('div', 'eyebrow', 'Corrigir balde pronto'));
-  const vol = campo(balde, 'Volume no balde (L)', '15', 'numero');
-  const med = campo(balde, 'Mediu', '', 'numero', 'ex.: 22 ou 1,022');
-  const quer = campo(balde, 'Quer', '1,025', 'numero');
+  const vol = campo(balde, 'Volume no balde (L)', salEstado.vol, 'numero');
+  const med = campo(balde, 'Mediu', salEstado.med, 'numero', 'ex.: 22 ou 1,022');
+  const quer = campo(balde, 'Quer', salEstado.quer, 'numero');
   balde.appendChild(el('div', 'sub', 'Pode digitar só o final: 22 vira 1,022.'));
   const r2 = el('div', 'resultado');
   balde.appendChild(r2);
@@ -372,6 +433,7 @@ function desenharSal(caixa) {
   const fmt3 = (v) => v.toFixed(3).replace('.', ',');
 
   const calcular = () => {
+    Object.assign(salEstado, { litros: litros.value, alvo: alvo.value, vol: vol.value, med: med.value, quer: quer.value });
     const gv = numero(g.value);
     if (gv != null && gv >= 20 && gv <= 50) { try { localStorage.setItem('sal_gpl', String(gv)); } catch (_) { /* sem armazenamento */ } }
     const l = numero(litros.value);
@@ -389,4 +451,5 @@ function desenharSal(caixa) {
   };
   [g, litros, alvo, vol, med, quer].forEach((i) => { i.oninput = calcular; });
   calcular();
+  desenharCalcExtras(caixa);
 }

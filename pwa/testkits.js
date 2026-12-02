@@ -209,35 +209,21 @@ function ultimoCalcio() {
 /** Medir um parametro direto do card do Painel (como no tablet): valor, guia do kit e salvar. */
 function folhaMedir(p) {
   abrirFolha(`Medir ${ROTULOS[p]}`, (c) => {
-    const l = el('label');
-    l.appendChild(el('span', null, `${ROTULOS[p]}${UNIDADES[p] ? ` (${UNIDADES[p]})` : ''}`));
-    const i = document.createElement('input');
-    i.type = 'number';
-    i.inputMode = 'decimal';
-    i.step = p === 'salinidade' ? '0.001' : p === 'kh' ? '0.05' : '1';
     const ult = ultimas(p)[0];
-    i.placeholder = ult ? `último: ${formatar(p, Number(ult.valor))}` : '';
-    l.appendChild(i);
-    c.appendChild(l);
-    guiaKit(c, p, ultimoCalcio(), (v) => { i.value = String(v); i.focus(); });
-    const lb = el('label', 'linha-chave');
-    const baixa = document.createElement('input');
-    baixa.type = 'checkbox';
-    lb.appendChild(baixa);
-    lb.appendChild(el('span', null, 'Leitura duvidosa (não entra nos alertas)'));
-    c.appendChild(lb);
+    const i = campo(c, `${ROTULOS[p]}${UNIDADES[p] ? ` (${UNIDADES[p]})` : ''}`, '', 'numero', ult ? `último: ${formatar(p, Number(ult.valor))}` : '');
+    guiaKit(c, p, ultimoCalcio(), (v) => { i.value = String(v).replace('.', ','); });
+    const quando = campoQuando(c, null);
+    const obs = campo(c, 'Observação (opcional)', '', 'text');
+    const baixa = caixaDuvidosa(c, false);
     const s = el('button', 'primary', 'Salvar');
     s.onclick = async () => {
       let v = numero(i.value);
-      if (v == null) { toast('Qual o valor?', true); return; }
+      if (v == null || v < 0) { toast('Qual o valor?', true); return; }
       if (p === 'salinidade') v = salinidade(v);
-      ocupado(true);
-      try {
-        await inserir('water_tests', [{ medido_em: new Date().toISOString(), parametro: p, valor: v, unidade: UNIDADES[p] || '', baixa_confianca: baixa.checked }]);
-        await recarregar();
-        fecharFolha();
-        toast(`${ROTULOS[p]} salvo.`);
-      } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
+      const em = quando.valor();
+      if (!em) { toast('Data inválida.', true); return; }
+      const ok = await gravar(() => inserir('water_tests', [{ medido_em: em, parametro: p, valor: v, unidade: UNIDADES[p] || '', baixa_confianca: baixa.checked, observacao: texto(obs) }]), `${ROTULOS[p]} salvo.`);
+      if (ok) fecharFolha();
     };
     c.appendChild(s);
     ultimasMedicoes(c, p);
@@ -257,74 +243,5 @@ function ultimasMedicoes(c, p) {
     lin.appendChild(el('span', 'medicao-seta', '›'));
     lin.onclick = () => folhaEditarTeste(t);
     c.appendChild(lin);
-  });
-}
-
-const paraCampoData = (iso) => {
-  const d = new Date(iso);
-  const z = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
-};
-
-/** Corrigir ou apagar um teste ja salvo: valor, parametro errado, data e "duvidosa". */
-function folhaEditarTeste(t) {
-  abrirFolha(`Editar ${ROTULOS[t.parametro] || t.parametro}`, (c) => {
-    let param = t.parametro;
-    const cp = el('div', 'chips');
-    c.appendChild(el('div', 'eyebrow', 'Parâmetro'));
-    c.appendChild(cp);
-    const pinta = () => chips(cp, Object.keys(ROTULOS).map((k) => [k, ROTULOS[k]]), param, (v) => { param = v; pinta(); });
-    pinta();
-    const l = el('label');
-    l.appendChild(el('span', null, 'Valor'));
-    const i = document.createElement('input');
-    i.type = 'number';
-    i.inputMode = 'decimal';
-    i.step = 'any';
-    i.value = String(Number(t.valor));
-    l.appendChild(i);
-    c.appendChild(l);
-    const ld = el('label');
-    ld.appendChild(el('span', null, 'Quando'));
-    const dt = document.createElement('input');
-    dt.type = 'datetime-local';
-    dt.value = paraCampoData(t.medido_em);
-    ld.appendChild(dt);
-    c.appendChild(ld);
-    const lb = el('label', 'linha-chave');
-    const baixa = document.createElement('input');
-    baixa.type = 'checkbox';
-    baixa.checked = !!t.baixa_confianca;
-    lb.appendChild(baixa);
-    lb.appendChild(el('span', null, 'Leitura duvidosa (não entra nos alertas)'));
-    c.appendChild(lb);
-    const s = el('button', 'primary', 'Salvar correção');
-    s.onclick = async () => {
-      let v = numero(i.value);
-      if (v == null) { toast('Qual o valor?', true); return; }
-      if (param === 'salinidade') v = salinidade(v);
-      const quando = dt.value ? new Date(dt.value) : new Date(t.medido_em);
-      if (isNaN(quando)) { toast('Data inválida', true); return; }
-      ocupado(true);
-      try {
-        await atualizar('water_tests', t.id, { parametro: param, valor: v, unidade: UNIDADES[param] || '', medido_em: quando.toISOString(), baixa_confianca: baixa.checked });
-        await recarregar();
-        fecharFolha();
-        toast('Teste corrigido.');
-      } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
-    };
-    c.appendChild(s);
-    const ap = el('button', null, 'Apagar este teste');
-    ap.onclick = async () => {
-      if (!confirm(`Apagar ${ROTULOS[t.parametro]} ${formatar(t.parametro, Number(t.valor))}?`)) return;
-      ocupado(true);
-      try {
-        await apagar('water_tests', t.id);
-        await recarregar();
-        fecharFolha();
-        toast('Teste apagado.');
-      } catch (e) { toast(`Não apagou: ${e.message}`, true); } finally { ocupado(false); }
-    };
-    c.appendChild(ap);
   });
 }

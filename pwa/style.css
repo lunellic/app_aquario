@@ -630,3 +630,29 @@ h2.titulo-pagina { margin: 12px 2px 2px; font-size: 22px; }
 .medicao-valor { flex: 1; font-weight: 600; }
 .medicao-valor.duvidosa { color: var(--suave); font-weight: 400; }
 .medicao-seta { color: var(--suave); font-size: 20px; }
+
+/* registrar: quando, notas, jornal */
+.quando-linha { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.quando-agora { font-weight: 600; }
+.quando-data { flex: 1; min-width: 200px; }
+.campo textarea, textarea { width: 100%; }
+.item .medicao-seta { margin-left: auto; padding-left: 6px; }
+.medicao-data.largo { width: auto; }
+.medicao-valor.fino { font-weight: 400; color: var(--suave); font-size: 13px; }
+div.medicao { cursor: default; }
+/* saude e quarentena */
+.passo-q { align-items: flex-start; }
+.passo-dia { width: 92px; flex: none; }
+.passo-q.agora { background: rgba(176,123,232,0.10); }
+.passo-q.passou .titulo { color: var(--suave); }
+.card.entrada { gap: 6px; }
+.card.entrada button { justify-self: start; }
+label.passo-coral { align-items: flex-start; padding: 6px 0; }
+label.passo-coral input { flex: none; margin-top: 2px; }
+.ficha-especie { margin-top: 6px; }
+.ficha-especie summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.aviso-txt { color: var(--aviso); font-weight: 600; }
+.linha-ref { font-size: 14px; padding: 2px 0; }
+/* relatorio no formato do WhatsApp */
+.bolha-zap { white-space: pre-wrap; background: #0B3B2E; color: #E9F5EF; border-radius: 4px 16px 16px 16px; padding: 12px 14px; font-size: 14px; line-height: 1.45; word-break: break-word; -webkit-user-select: text; user-select: text; }
+.bolha-zap b { font-weight: 700; }
