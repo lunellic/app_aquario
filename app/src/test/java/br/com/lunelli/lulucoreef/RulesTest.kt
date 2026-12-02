@@ -660,3 +660,36 @@ class UnicaConcluidaTest {
         assertEquals(setOf("a"), br.com.lunelli.lulucoreef.ui.unicasConcluidas(listOf(feita, pendente, diaria), logs).keys)
     }
 }
+
+class TestKitsTest {
+    private val k = br.com.lunelli.lulucoreef.domain.TestKits
+
+    @org.junit.Test fun tabelasBatemComAsDaCaixa() {
+        assertEquals(8.4, k.KH.valor(0.40)!!, 1e-9)
+        assertEquals(8.0, k.KH.valor(0.42)!!, 1e-9)
+        assertEquals(14.0, k.KH.valor(0.0)!!, 1e-9)
+        assertEquals(385.0, k.CA.valor(0.23)!!, 1e-9)
+        assertEquals(460.0, k.CA.valor(0.08)!!, 1e-9)
+        assertEquals(280.0, k.CA.valor(0.44)!!, 1e-9)
+        assertEquals(1170.0, k.MG.valor(0.22)!!, 1e-9)
+        assertEquals(1220.0, k.MG.valor(0.19)!!, 1e-9)
+        assertEquals(1310.0, k.MG.valor(0.13)!!, 1e-9)
+        assertEquals(1500.0, k.MG.valor(0.0)!!, 1e-9)
+        assertEquals(51, k.KH.tabela.size)
+        assertEquals(1530.0, k.MG.valor(0.98, recarregou = true)!!, 1e-9)
+        assertEquals(16.0, k.KH.valor(0.86, recarregou = true)!!, 1e-9)
+    }
+
+    @org.junit.Test fun leituraEntreLinhasInterpola() {
+        assertEquals(8.2, k.KH.valor(0.41)!!, 1e-9)
+        assertEquals(null, k.KH.valor(1.2))
+    }
+
+    @org.junit.Test fun gotasDeAMgPeloCalcio() {
+        assertEquals(5, k.gotasAMg(460.0))
+        assertEquals(6, k.gotasAMg(475.0))
+        assertEquals(6, k.gotasAMg(500.0))
+        assertEquals(7, k.gotasAMg(540.0))
+        assertEquals(4, k.gotasAMg(300.0))
+    }
+}

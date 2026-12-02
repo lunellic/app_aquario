@@ -4,7 +4,7 @@
  * PWA serve justamente para ver como esta agora. Sem rede ele abre e avisa que nao carregou.
  */
 const CACHE = 'luluco-casca-v20';
-const CASCA = ['./', './index.html', './style.css', './ui.js', './app.js', './graficos.js', './agenda.js', './financas.js', './relatorios.js', './aquario.js', './avisos.js', './relogios.js', './rotinas.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png'];
+const CASCA = ['./', './index.html', './style.css', './ui.js', './app.js', './graficos.js', './agenda.js', './financas.js', './relatorios.js', './aquario.js', './avisos.js', './relogios.js', './rotinas.js', './testkits.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CASCA)).then(() => self.skipWaiting()));

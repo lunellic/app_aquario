@@ -603,3 +603,24 @@ button.parar-toque { width: 100%; background: var(--critico); color: #0B0616; ma
 .lista.sublista { margin: -4px 0 6px 14px; border-left: 2px solid var(--borda); padding-left: 8px; }
 .linha-cheia .muted { margin-left: auto; margin-right: 12px; font-size: 13px; }
 h2.titulo-pagina { margin: 12px 2px 2px; font-size: 22px; }
+
+/* guia dos kits de teste */
+.param.clicavel { cursor: pointer; }
+.guias-kit { margin-top: 12px; }
+.guia-kit .linha-cheia { align-items: center; }
+.kit-cores { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+.kit-cor { display: inline-block; width: 18px; height: 18px; border-radius: 50%; vertical-align: middle; }
+.kit-cor.fim { width: 24px; height: 24px; box-shadow: 0 0 0 2px rgba(255,255,255,0.25); }
+.kit-seta { color: var(--suave); }
+.kit-destaque { margin: 10px 0 2px; color: var(--pool, #8FB8FF); font-weight: 600; }
+.kit-leitura { display: grid; gap: 8px; margin-top: 10px; }
+.kit-resultado .resultado-grande { margin-top: 6px; }
+.kit-resultado button { margin-top: 8px; width: 100%; }
+.guia-kit details { margin-top: 12px; }
+.guia-kit summary { cursor: pointer; color: var(--creme); font-weight: 600; padding: 6px 0; }
+.kit-passos { padding-left: 20px; margin: 8px 0; line-height: 1.45; }
+.kit-passos li { margin-bottom: 6px; }
+.kit-cores-lista { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0; font-size: 14px; }
+.kit-tabela { display: grid; grid-template-columns: repeat(4, auto 1fr); gap: 3px 10px; font-size: 14px; margin-top: 8px; }
+.kit-r { color: var(--suave); }
+.kit-v { font-weight: 600; }

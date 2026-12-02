@@ -147,6 +147,20 @@ fun TestForm(vm: MainViewModel, nav: Nav, edit: WaterTest?, only: String? = null
             HistoricoDoParametro(foco, tests, ranges[foco], Modifier.fillMaxWidth())
         }
         if (edit == null && only == null && !more) TextButton(onClick = { more = true }) { Text("Mais parâmetros (NO3, PO4)") }
+        // Guia do kit (KH, Ca, Mg): leitura da seringa -> valor, passo a passo, cores e tabela da caixa.
+        // Acompanha a roleta tocada por ultimo; com varias, da para trocar pelos chips.
+        val comKit = visible.filter { br.com.lunelli.lulucoreef.domain.TestKits.de(it) != null }
+        if (comKit.isNotEmpty()) {
+            val kitParam = if (foco in comKit) foco else comKit.first()
+            if (comKit.size > 1) ChipRow(comKit.map { it to "Guia ${Params.label(it)}" }, kitParam) { foco = it }
+            val calcio = values["ca"]?.let { parseParam("ca", it) } ?: tests.filter { it.parametro == "ca" && !it.baixaConfianca }.maxByOrNull { it.medidoEm }?.valor
+            GuiaDoKit(br.com.lunelli.lulucoreef.domain.TestKits.de(kitParam)!!, calcio) { v ->
+                val vals = wheelValues(kitParam)
+                val perto = vals.minByOrNull { kotlin.math.abs(it - v) } ?: v
+                values[kitParam] = Params.format(kitParam, perto)
+                foco = kitParam
+            }
+        }
         DateTimeField("Medido em", at) { at = it }
         // Observacao e baixa confianca na mesma linha: uma linha a menos para rolar ate o Salvar.
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

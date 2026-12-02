@@ -457,7 +457,9 @@ function desenharParams() {
     const [ult, ant] = ultimas(p);
     const r = dados.ranges[p];
     const st = statusDe(ult ? Number(ult.valor) : null, r);
-    const c = el('div', 'param');
+    const c = el('div', 'param clicavel');
+    // tocar no card mede aquele parametro, como no tablet
+    c.onclick = () => folhaMedir(p);
 
     const topo = el('div', 'topo');
     topo.appendChild(el('span', 'eyebrow', ROTULOS[p]));
@@ -675,6 +677,21 @@ function desenharFormularios() {
       l.appendChild(i);
       caixa.appendChild(l);
     });
+    // guia dos kits (KH, Ca, Mg) embaixo dos campos: a leitura da seringa preenche o campo
+    const guias = el('div', 'guias-kit');
+    const chipsKit = el('div', 'chips');
+    const corpo = el('div');
+    let kitAtual = 'kh';
+    const pinta = () => {
+      chips(chipsKit, [['kh', 'Guia KH'], ['ca', 'Guia Cálcio'], ['mg', 'Guia Magnésio']], kitAtual, (v) => { kitAtual = v; pinta(); });
+      corpo.innerHTML = '';
+      const caDigitado = numero($('#teste-ca').value);
+      guiaKit(corpo, kitAtual, caDigitado != null ? caDigitado : ultimoCalcio(), (v) => { $(`#teste-${kitAtual}`).value = String(v); });
+    };
+    guias.appendChild(chipsKit);
+    guias.appendChild(corpo);
+    caixa.after(guias);
+    pinta();
   } else {
     PARAMS.forEach((p) => {
       const i = $(`#teste-${p}`);

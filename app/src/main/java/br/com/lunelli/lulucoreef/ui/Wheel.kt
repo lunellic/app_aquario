@@ -106,6 +106,8 @@ fun ParamWheel(p: String, value: String?, start: Double?, onChange: (String?) ->
     val startIdx = remember(p, start) { start?.let { s -> vals.indices.minByOrNull { abs(vals[it] - s) } } ?: (vals.size / 2) }
     var idx by remember(p) { mutableIntStateOf(value?.let { v -> labels.indexOf(v).takeIf { it >= 0 } } ?: startIdx) }
     val active = value != null
+    // valor vindo de fora (o "Usar" do guia do kit): a roleta vai ate ele
+    LaunchedEffect(value) { value?.let { v -> labels.indexOf(v).takeIf { it >= 0 && it != idx }?.let { idx = it } } }
     Column(modifier.testTag("roleta_$p")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Eyebrow(Params.label(p) + " · " + Params.unit(p), Modifier.weight(1f), color = if (active) Luluco.PoolText else Luluco.TextSoft)
