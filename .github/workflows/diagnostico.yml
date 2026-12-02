@@ -26,15 +26,6 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
-      - name: Conferir o lembrete de 03/12 (temporario)
-        continue-on-error: true
-        run: |
-          q="select titulo, recorrencia, com_horario, to_char(proxima_em at time zone 'America/Sao_Paulo', 'Dy DD/MM HH24:MI') as quando from public.routines where (tipo = 'tpa' or titulo = 'Refazer testes da água nova (KH, Ca, Mg)') and ativa and deleted_at is null"
-          jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
-          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
-            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json)
-          echo "HTTP $code"; cat /tmp/out.json; echo
-
       - name: Ler o diario
         continue-on-error: true
         run: |
