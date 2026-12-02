@@ -35,7 +35,7 @@ fun GuiaDoKit(kit: KitDeTeste, calcio: Double?, onUsar: (Double) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(kit.nome, fontWeight = FontWeight.SemiBold)
-                Muted("Amostra de ${numShort(kit.amostraMl)} mL · fim: ${kit.cores.last().rotulo.substringBefore(" (")}")
+                Muted("Amostra de ${kit.amostraMl.toInt()} mL · fim: ${kit.cores.last().rotulo.substringBefore(" (")}")
             }
             Cores(kit)
         }
