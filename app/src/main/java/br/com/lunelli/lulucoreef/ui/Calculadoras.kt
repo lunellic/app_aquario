@@ -79,8 +79,14 @@ fun CalculadorasScreen(vm: MainViewModel) {
             }
         }
 
+        SectionTitle("Referência do sal")
+        ReferenciaDoSal()
+
         SectionTitle("Correção de KH, Ca e Mg")
         Correcao(vm)
+
+        SectionTitle("All-For-Reef: quanto sobe")
+        AllForReef(vm)
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -135,4 +141,62 @@ private fun fmtQty(x: Double): String = if (x >= 10) x.roundToInt().toString() e
 private fun Result(title: String, sub: String) {
     Text(title, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, letterSpacing = (-0.6).sp, color = Luluco.PoolText)
     Muted(sub)
+}
+
+/**
+ * Sal Blue Treasure Reef, amostra que o Lucas testou em 03/11 a 1,025. Em 1,026 a agua leva cerca
+ * de 4% mais de tudo (a conta e linear em densidade - 1: 0,026 / 0,025).
+ */
+private val SAL_REF = listOf("kh" to 7.7, "ca" to 400.0, "mg" to 1200.0)
+
+@Composable
+private fun ReferenciaDoSal() {
+    Panel(Modifier.fillMaxWidth()) {
+        Text("Blue Treasure Reef", fontWeight = FontWeight.SemiBold)
+        Muted("Amostra testada em 03/11, kits Aquaforest. É o que a água nova da TPA leva para o aquário.")
+        Spacer(Modifier.height(8.dp))
+        listOf(1.025, 1.026).forEach { d ->
+            val f = (d - 1) / 0.025
+            Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                Text(String.format(java.util.Locale("pt", "BR"), "%.3f", d), Modifier.width(80.dp), fontWeight = FontWeight.Medium)
+                SAL_REF.forEach { (p, v) ->
+                    Text("${Params.label(p)} ${Params.format(p, v * f)}", Modifier.weight(1f))
+                }
+            }
+        }
+        Muted("Se o aquário está acima disso, a TPA puxa para baixo; abaixo, puxa para cima.")
+    }
+}
+
+/**
+ * Tropic Marin, rotulo: 500 mL contem 2.800 dKH, 20.000 mg de calcio e 950 mg de magnesio. Por mL:
+ * 5,6 dKH em 1 L (0,056 dKH em 100 L), 40 mg de Ca (0,4 ppm em 100 L) e 1,9 mg de Mg (0,019 ppm).
+ * O KH aparece aos poucos: o calcio vem em sal organico e as bacterias liberam o carbonato.
+ */
+private const val AFR_KH_POR_ML_L = 5.6
+private const val AFR_CA_MG_POR_ML = 40.0
+private const val AFR_MG_MG_POR_ML = 1.9
+
+@Composable
+private fun AllForReef(vm: MainViewModel) {
+    var ml by remember { mutableStateOf("1,5") }
+    var dias by remember { mutableStateOf("1") }
+    var litros by remember { mutableStateOf(numShort(vm.volume)) }
+    Panel(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            NumInput("Dose por dia", ml, Modifier.weight(1f), suffix = "mL") { ml = it }
+            NumInput("Dias", dias, Modifier.weight(1f)) { dias = it }
+            NumInput("Litragem real", litros, Modifier.weight(1f), suffix = "L") { litros = it }
+        }
+        val m = num(ml); val d = num(dias); val v = num(litros)
+        if (m != null && d != null && v != null && v > 0 && m >= 0 && d > 0) {
+            val total = m * d
+            Spacer(Modifier.height(10.dp))
+            Result("KH +${numShort(Math.round(total * AFR_KH_POR_ML_L / v * 100) / 100.0)} dKH",
+                "Ca +${numShort(Math.round(total * AFR_CA_MG_POR_ML / v * 10) / 10.0)} ppm · Mg +${numShort(Math.round(total * AFR_MG_MG_POR_ML / v * 100) / 100.0)} ppm · ${numShort(total)} mL em ${numShort(v)} L")
+            Muted("Sem contar o consumo dos corais: é o máximo que a dose consegue subir. Se o KH subiu mais que isso, a causa é outra.")
+            Muted("Para subir 0,1 dKH em ${numShort(v)} L: ${numShort(Math.round(0.1 * v / AFR_KH_POR_ML_L * 10) / 10.0)} mL.")
+        }
+        Muted("Fonte: rótulo da Tropic Marin (500 mL = 2.800 dKH, 20.000 mg Ca, 950 mg Mg). Máximo do fabricante: 25 mL por 100 L por dia.")
+    }
 }
