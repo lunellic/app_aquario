@@ -240,5 +240,91 @@ function folhaMedir(p) {
       } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
     };
     c.appendChild(s);
+    ultimasMedicoes(c, p);
+  });
+}
+
+/** Ultimas medicoes do parametro; tocar numa abre para corrigir ou apagar (sem ir ao Jornal). */
+function ultimasMedicoes(c, p) {
+  const l = dados.testes.filter((t) => t.parametro === p).sort((a, b) => new Date(b.medido_em) - new Date(a.medido_em)).slice(0, 8);
+  if (!l.length) return;
+  c.appendChild(el('div', 'eyebrow', 'Últimas medições · toque para corrigir ou apagar'));
+  l.forEach((t) => {
+    const d = new Date(t.medido_em);
+    const lin = el('button', 'medicao');
+    lin.appendChild(el('span', 'medicao-data', `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`));
+    lin.appendChild(el('span', `medicao-valor${t.baixa_confianca ? ' duvidosa' : ''}`, `${formatar(p, Number(t.valor))}${t.baixa_confianca ? ' (duvidosa)' : ''}`));
+    lin.appendChild(el('span', 'medicao-seta', '›'));
+    lin.onclick = () => folhaEditarTeste(t);
+    c.appendChild(lin);
+  });
+}
+
+const paraCampoData = (iso) => {
+  const d = new Date(iso);
+  const z = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`;
+};
+
+/** Corrigir ou apagar um teste ja salvo: valor, parametro errado, data e "duvidosa". */
+function folhaEditarTeste(t) {
+  abrirFolha(`Editar ${ROTULOS[t.parametro] || t.parametro}`, (c) => {
+    let param = t.parametro;
+    const cp = el('div', 'chips');
+    c.appendChild(el('div', 'eyebrow', 'Parâmetro'));
+    c.appendChild(cp);
+    const pinta = () => chips(cp, Object.keys(ROTULOS).map((k) => [k, ROTULOS[k]]), param, (v) => { param = v; pinta(); });
+    pinta();
+    const l = el('label');
+    l.appendChild(el('span', null, 'Valor'));
+    const i = document.createElement('input');
+    i.type = 'number';
+    i.inputMode = 'decimal';
+    i.step = 'any';
+    i.value = String(Number(t.valor));
+    l.appendChild(i);
+    c.appendChild(l);
+    const ld = el('label');
+    ld.appendChild(el('span', null, 'Quando'));
+    const dt = document.createElement('input');
+    dt.type = 'datetime-local';
+    dt.value = paraCampoData(t.medido_em);
+    ld.appendChild(dt);
+    c.appendChild(ld);
+    const lb = el('label', 'linha-chave');
+    const baixa = document.createElement('input');
+    baixa.type = 'checkbox';
+    baixa.checked = !!t.baixa_confianca;
+    lb.appendChild(baixa);
+    lb.appendChild(el('span', null, 'Leitura duvidosa (não entra nos alertas)'));
+    c.appendChild(lb);
+    const s = el('button', 'primary', 'Salvar correção');
+    s.onclick = async () => {
+      let v = numero(i.value);
+      if (v == null) { toast('Qual o valor?', true); return; }
+      if (param === 'salinidade') v = salinidade(v);
+      const quando = dt.value ? new Date(dt.value) : new Date(t.medido_em);
+      if (isNaN(quando)) { toast('Data inválida', true); return; }
+      ocupado(true);
+      try {
+        await atualizar('water_tests', t.id, { parametro: param, valor: v, unidade: UNIDADES[param] || '', medido_em: quando.toISOString(), baixa_confianca: baixa.checked });
+        await recarregar();
+        fecharFolha();
+        toast('Teste corrigido.');
+      } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
+    };
+    c.appendChild(s);
+    const ap = el('button', null, 'Apagar este teste');
+    ap.onclick = async () => {
+      if (!confirm(`Apagar ${ROTULOS[t.parametro]} ${formatar(t.parametro, Number(t.valor))}?`)) return;
+      ocupado(true);
+      try {
+        await apagar('water_tests', t.id);
+        await recarregar();
+        fecharFolha();
+        toast('Teste apagado.');
+      } catch (e) { toast(`Não apagou: ${e.message}`, true); } finally { ocupado(false); }
+    };
+    c.appendChild(ap);
   });
 }

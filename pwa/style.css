@@ -624,3 +624,9 @@ h2.titulo-pagina { margin: 12px 2px 2px; font-size: 22px; }
 .kit-tabela { display: grid; grid-template-columns: repeat(4, auto 1fr); gap: 3px 10px; font-size: 14px; margin-top: 8px; }
 .kit-r { color: var(--suave); }
 .kit-v { font-weight: 600; }
+
+.medicao { display: flex; align-items: center; width: 100%; gap: 12px; padding: 10px 4px; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,0.06); color: inherit; font: inherit; text-align: left; }
+.medicao-data { color: var(--suave); width: 96px; font-size: 14px; }
+.medicao-valor { flex: 1; font-weight: 600; }
+.medicao-valor.duvidosa { color: var(--suave); font-weight: 400; }
+.medicao-seta { color: var(--suave); font-size: 20px; }

@@ -4,6 +4,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.foundation.layout.*
@@ -132,7 +133,8 @@ fun TestForm(vm: MainViewModel, nav: Nav, edit: WaterTest?, only: String? = null
             // ficava torta. O historico mostra cinco medicoes para os dois fecharem juntos.
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Roleta(visible.first(), Modifier.weight(0.42f), linhas = 7)
-                HistoricoDoParametro(visible.first(), tests, ranges[visible.first()], Modifier.weight(0.58f), linhas = 5)
+                HistoricoDoParametro(visible.first(), tests, ranges[visible.first()], Modifier.weight(0.58f), linhas = 5,
+                    editando = edit?.id) { nav.go(Screen.TestForm(it)) }
             }
         } else {
             // roletas lado a lado (sem teclado); cada uma comeca no ultimo valor medido
@@ -144,7 +146,7 @@ fun TestForm(vm: MainViewModel, nav: Nav, edit: WaterTest?, only: String? = null
             }
             // Com quatro roletas nao sobra lado: o historico vem embaixo e acompanha a ultima
             // roleta tocada.
-            HistoricoDoParametro(foco, tests, ranges[foco], Modifier.fillMaxWidth())
+            HistoricoDoParametro(foco, tests, ranges[foco], Modifier.fillMaxWidth(), editando = edit?.id) { nav.go(Screen.TestForm(it)) }
         }
         if (edit == null && only == null && !more) TextButton(onClick = { more = true }) { Text("Mais parâmetros (NO3, PO4)") }
         // Guia do kit (KH, Ca, Mg): leitura da seringa -> valor, passo a passo, cores e tabela da caixa.
@@ -292,7 +294,8 @@ fun EventForm(vm: MainViewModel, nav: Nav, edit: Event?) {
  * ideal, e as ultimas medicoes em lista, com valor, zona e quanto mudou da anterior.
  */
 @Composable
-private fun HistoricoDoParametro(p: String, tests: List<WaterTest>, range: ParamRange?, modifier: Modifier = Modifier, linhas: Int = 6) {
+private fun HistoricoDoParametro(p: String, tests: List<WaterTest>, range: ParamRange?, modifier: Modifier = Modifier, linhas: Int = 6,
+                                 editando: String? = null, onAbrir: ((WaterTest) -> Unit)? = null) {
     val agora = System.currentTimeMillis()
     val desde = agora - 30L * 24 * 3600 * 1000
     val todos = remember(tests, p) { tests.filter { it.parametro == p }.sortedByDescending { it.medidoEm } }
@@ -304,6 +307,7 @@ private fun HistoricoDoParametro(p: String, tests: List<WaterTest>, range: Param
             Eyebrow("${Params.label(p)} · últimas medições", Modifier.weight(1f))
             if (range != null) Muted("faixa ${Params.format(p, range.idealMin)} a ${Params.format(p, range.idealMax)}")
         }
+        if (onAbrir != null && todos.isNotEmpty()) Muted("Toque numa medição para corrigir ou apagar")
         if (todos.isEmpty()) {
             Spacer(Modifier.height(8.dp))
             Muted("Nenhuma medição ainda. Esta vai ser a primeira.")
@@ -323,7 +327,10 @@ private fun HistoricoDoParametro(p: String, tests: List<WaterTest>, range: Param
         }
         todos.take(linhas).forEachIndexed { i, t ->
             val anterior = todos.drop(i + 1).firstOrNull { !it.baixaConfianca }
-            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            // tocar abre o teste para editar ou apagar, sem passar pelo Jornal (o que esta aberto nao reabre)
+            val abre = onAbrir?.takeIf { t.id != editando }
+            Row(Modifier.fillMaxWidth().then(if (abre != null) Modifier.clickable { abre(t) }.testTag("medicao_${t.id}") else Modifier)
+                .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(fmtDayShort(t.medidoEm), fontSize = 13.sp, color = Luluco.TextSoft, modifier = Modifier.width(56.dp))
                 Text(Params.format(p, t.valor), fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     color = if (t.baixaConfianca) Luluco.TextFaint else Luluco.Cream, modifier = Modifier.width(72.dp))
@@ -337,6 +344,7 @@ private fun HistoricoDoParametro(p: String, tests: List<WaterTest>, range: Param
                         DeltaBadge(Params.format(p, kotlin.math.abs(d)), if (d > 0) 1 else if (d < 0) -1 else 0)
                     }
                 }
+                if (abre != null) Text("  ›", fontSize = 18.sp, color = Luluco.TextFaint)
             }
         }
     }
