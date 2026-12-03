@@ -23,10 +23,13 @@ db.semear('param_ranges', [
     {'id': 'f-sal', 'parametro': 'salinidade', 'ideal_min': 1.024, 'ideal_max': 1.026, 'alerta_min': 1.023, 'alerta_max': 1.027, 'unidade': ''},
     {'id': 'f-temp', 'parametro': 'temperatura', 'ideal_min': 25, 'ideal_max': 27, 'alerta_min': 24, 'alerta_max': 28, 'unidade': '°C'}])
 tt = [('kh', 7.8, 21), ('kh', 7.9, 17), ('kh', 7.7, 9), ('kh', 7.6, 6), ('kh', 7.85, 1), ('ca', 500, 12), ('ca', 440, 1), ('mg', 1200, 12), ('mg', 1290, 1), ('salinidade', 1.026, 12), ('salinidade', 1.025, 1)]
+db.semear('water_tests', [{'id': 'wt-velho', 'medido_em': iso(160, 21), 'parametro': 'kh', 'valor': 6.9, 'unidade': 'dKH', 'baixa_confianca': False}])
+db.semear('routines', [{'id': 'r-mg', 'titulo': 'Magnesium', 'tipo': 'dosagem', 'product_id': 'p1', 'recorrencia': 'dias_da_semana', 'dias_semana': [((DOW + 1) % 7) + 1, ((DOW + 3) % 7) + 1], 'horario': '22:30:00', 'com_horario': False, 'ativa': True}])
 db.semear('water_tests', [{'id': f'wt{i}', 'medido_em': iso(d, 21), 'parametro': p, 'valor': v, 'unidade': 'x', 'baixa_confianca': False} for i, (p, v, d) in enumerate(tt)])
 db.semear('products', [
     {'id': 'p1', 'nome': 'Magnesium', 'marca': 'Aquaforest', 'tipo': 'suplemento', 'dose_quantidade': 10, 'dose_base_litros': 100, 'dose_unidade': 'g', 'ativo': True},
     {'id': 'p2', 'nome': 'All-For-Reef', 'marca': 'Tropic Marin', 'tipo': 'suplemento', 'dose_quantidade': 1.5, 'dose_base_litros': 125, 'dose_unidade': 'ml', 'ativo': True},
+    {'id': 'p4', 'nome': 'Reef Roids', 'tipo': 'alimento', 'dose_unidade': 'g', 'ativo': True},
     {'id': 'p3', 'nome': 'Produto antigo', 'tipo': 'suplemento', 'dose_unidade': 'ml', 'ativo': False}])
 db.semear('routines', [
     {'id': 'r-afr', 'titulo': 'All-For-Reef', 'tipo': 'dosagem', 'product_id': 'p2', 'recorrencia': 'diaria', 'horario': '22:30:00', 'com_horario': False, 'ativa': True},
@@ -38,12 +41,15 @@ db.semear('routine_logs', [
     {'id': 'lg2', 'routine_id': 'r-carv', 'previsto_para': iso(36, 22), 'status': 'pulado'},
     {'id': 'lg3', 'routine_id': 'r-afr', 'previsto_para': iso(1, 3), 'status': 'feito', 'feito_em': iso(1, 3)}])
 db.semear('water_changes', [{'id': 'w1', 'feita_em': iso(3, 22), 'litros': 14.5, 'sal': 'Blue Treasure Reef'}])
-db.semear('dosings', [{'id': 'd1', 'dosado_em': iso(2, 22), 'product_id': 'p1', 'quantidade': 36, 'unidade': 'g'},
+db.semear('dosings', [{'id': 'd0', 'dosado_em': iso(150, 22), 'product_id': 'p3', 'quantidade': 4, 'unidade': 'ml'}, {'id': 'd1', 'dosado_em': iso(2, 22), 'product_id': 'p1', 'quantidade': 36, 'unidade': 'g'},
                       {'id': 'd2', 'dosado_em': iso(1, 3), 'product_id': 'p2', 'quantidade': 1.5, 'unidade': 'ml'}])
 db.semear('events', [{'id': 'e1', 'ocorrido_em': iso(4, 20), 'tipo': 'observacao', 'texto': 'Torch abriu bem'}])
 db.semear('livestock', [
     {'id': 'l1', 'tipo': 'coral', 'nome_popular': 'Torch', 'categoria': 'LPS', 'quantidade': 6, 'status': 'ativo', 'adicionado_em': '2026-09-05', 'revisar': False},
     {'id': 'l2', 'tipo': 'peixe', 'nome_popular': 'Palhaço', 'quantidade': 2, 'status': 'ativo', 'adicionado_em': (HOJE_LOCAL - dt.timedelta(days=3)).strftime('%Y-%m-%d'), 'revisar': False},
+    {'id': 'l4', 'tipo': 'coral', 'nome_popular': 'Zoanthus Rasta', 'categoria': 'zoa', 'quantidade': 3, 'status': 'ativo', 'adicionado_em': '2026-08-01', 'revisar': False},
+    {'id': 'l5', 'tipo': 'coral', 'nome_popular': 'Sinularia', 'categoria': 'mole', 'quantidade': 1, 'status': 'ativo', 'adicionado_em': '2026-08-01', 'revisar': False},
+    {'id': 'l6', 'tipo': 'invertebrado', 'nome_popular': 'Turbo', 'quantidade': 4, 'status': 'ativo', 'adicionado_em': '2026-08-01', 'revisar': False},
     {'id': 'l3', 'tipo': 'coral', 'nome_popular': 'Hammer', 'categoria': 'LPS', 'quantidade': 1, 'status': 'vendido', 'removido_em': (HOJE_LOCAL - dt.timedelta(days=2)).strftime('%Y-%m-%d'), 'revisar': False}])
 db.semear('species_info', [{'id': 's1', 'livestock_id': 'l1', 'conteudo_json': {'nome_cientifico': 'Euphyllia glabrescens', 'dificuldade': 'média', 'conflitos': [{'com': 'Hammer', 'motivo': 'tentáculos'}]}, 'gerada_em': iso(30), 'confirmada_pelo_usuario': False}])
 db.semear('equipment', [{'id': 'q1', 'tipo': 'luminaria', 'marca': 'AI', 'modelo': 'Prime 16HD', 'ativo': True}])
@@ -165,7 +171,7 @@ with sync_playwright() as p:
 
     sec('Registrar: dose')
     pg.click('#r-abas .seg-item:has-text("Dose")'); W(250)
-    ok(pg.locator('#dose-produto option').count() == 2, 'lista de produtos da dose deveria ter so os 2 ativos')
+    ok(pg.locator('#dose-produto option').count() == 3, 'lista de produtos da dose deveria ter so os 3 ativos')
     pg.select_option('#dose-produto', 'p1'); W(100)
     ok('12,5' in (pg.get_attribute('#dose-qtd', 'placeholder') or ''), 'dose padrao do Magnesium para 125 L deveria ser 12,5: ' + str(pg.get_attribute('#dose-qtd', 'placeholder')))
     n0 = len(db.vivos('dosings'))
@@ -391,7 +397,7 @@ with sync_playwright() as p:
         pg.click(f'#mais .seg-item:has-text("{nv}")'); W(200)
         for per in ('7 dias', '30 dias', '90 dias'):
             pg.click(f'#mais .seg-item:has-text("{per}")'); W(150)
-            tx = pg.evaluate('montarRelatorio(rNivel, Number(rPeriodo), rSecoes)')
+            tx = pg.evaluate('rTexto')
             textos[(nv, per)] = tx
             ok(not re.search(r'undefined|NaN|null|\[object', tx), f'relatorio {nv}/{per} com lixo: ' + str(re.findall(r'.{0,25}(?:undefined|NaN|null|\[object).{0,15}', tx)[:2]))
         foto('relatorio_' + nv.lower(), True)
@@ -401,17 +407,64 @@ with sync_playwright() as p:
     ok('_Últimos 7 dias_' in m and '*O que foi feito* (7 dias)' in m and '*Produtos em uso*' in m and 'All-For-Reef: 1,56 ml, todo dia' in m and '2 TPAs, 27 L' in m, 'medio errado:\n' + m)
     ok('Entrou: 2× Palhaço' in m and 'Saiu: Hammer (vendido)' in m, 'medio sem entrada e saida de habitantes:\n' + m)
     c = textos[('Completo', '30 dias')]
-    ok(all(x in c for x in ('*Dia a dia*', '*Rotinas*', '*Habitantes*', '*Notas e saúde*', 'faixa ideal', 'medições:', 'leituras duvidosas')), 'completo sem alguma secao')
-    ok('Troca do carvão ativado: a cada 4 semanas (1 feita)' in c and 'TPA de 15 L' in c and 'Corais (' in c, 'completo com detalhe errado')
+    ok(all(x in c for x in ('*Dia a dia*', '*Rotinas ligadas*', '*Habitantes*', '*Notas e saúde*', 'faixa ideal', 'medições:', 'leituras duvidosas')), 'completo sem alguma secao')
+    ok('Troca do carvão ativado: a cada 4 semanas (1 feita)' in c and 'TPA de 15 L' in c and '_LPS_ (7)' in c and '• 6× Torch' in c, 'completo com detalhe errado')
     pg.click('#mais .seg-item:has-text("Resumido")'); W(150); pg.click('#mais .seg-item:has-text("7 dias")'); W(150)
     pg.click('#mais .chip:has-text("Habitantes")'); W(200)
     ok('*Habitantes*' in pg.inner_text('#rel-previa') or 'Habitantes' in pg.inner_text('#rel-previa'), 'ligar secao nao entrou na previa')
     ok(pg.locator('#rel-previa b').count() >= 3, 'previa sem negrito')
     pg.click('#rel-copiar'); W(300)
     cola = pg.evaluate('navigator.clipboard.readText()')
-    ok(cola == pg.evaluate('montarRelatorio(rNivel, Number(rPeriodo), rSecoes)') and '*Parâmetros*' in cola, 'copiar nao pos o relatorio na area de transferencia')
+    ok(cola == pg.evaluate('rTexto') and '*Parâmetros*' in cola, 'copiar nao pos o relatorio na area de transferencia')
     ok('Copiado' in toast(), 'sem aviso de copiado')
     print('\n----- RESUMIDO -----\n' + textos[('Resumido', '7 dias')] + '\n----- MEDIO 7 -----\n' + m + '\n----- COMPLETO 7 -----\n' + textos[('Completo', '7 dias')] + '\n-----')
+
+    sec('Relatorio: rotinas com produtos, grupos de habitantes, produtos e data livre')
+    pg.click('#mais .seg-item:has-text("Médio")'); W(200)
+    for nome in ('Rotinas', 'Habitantes'):
+        pg.locator('#mais .chip', has_text=re.compile('^' + nome + '$')).click(); W(150)
+    t = pg.evaluate('rTexto')
+    ok('*Rotinas ligadas*' in t and '_Produtos_' in t and 'Magnesium: 13 g, 2× por semana (' in t and 'All-For-Reef: 1,56 ml, todo dia' in t, 'rotinas sem os produtos e a frequencia:\n' + t)
+    ok('TPA: 1× por semana (' in t and '_TPA, testes e manutenção_' in t, 'rotinas sem TPA com frequencia')
+    ok('_Soft (com zoanthus e palythoas)_ (4)' in t and '• 3× Zoanthus Rasta' in t and '• Sinularia' in t and '_Peixes_ (2)' in t and '• 2× Palhaço' in t and '_Invertebrados_ (4)' in t, 'habitantes por grupo errado:\n' + t)
+    ok(t.count('Zoanthus Rasta') == 1, 'zoa repetida')
+    pg.click('#mais .chip:has-text("Zoanthus e palythoas")'); W(150)
+    t = pg.evaluate('rTexto')
+    ok('_Zoanthus e palythoas_ (3)' in t and '_Soft_ (1)' in t and t.count('Zoanthus Rasta') == 1, 'zoas em lista propria errado:\n' + t)
+    for g in ('LPS', 'SPS', 'Soft', 'Peixes', 'Invertebrados', 'Outros'):
+        pg.locator('#mais .chip', has_text=re.compile('^' + g + '$')).click(); W(80)
+    t = pg.evaluate('rTexto')
+    ok('*Habitantes* (3)' in t and 'Torch' not in t.split('*Habitantes*')[1] and 'Palhaço' not in t.split('*Habitantes*')[1], 'so zoas marcado deveria listar so as zoas:\n' + t.split('*Habitantes*')[1])
+    pg.click('#mais .chip:has-text("Zoanthus e palythoas")'); W(150)
+    ok('Marque pelo menos um grupo' in pg.evaluate('rTexto'), 'sem grupo marcado nao avisou')
+    # produtos: so em uso x todos, e quanto usei
+    t = pg.evaluate('rTexto')
+    ok('*Produtos em uso*' in t and 'avulso' not in t and 'KH Plus' not in t and 'O que usei' not in t, 'produtos em uso nao deveria trazer avulso nem consumo:\n' + t)
+    pg.click('#mais .seg-item:has-text("Todos os cadastrados")'); W(200)
+    t = pg.evaluate('rTexto')
+    ok('*Produtos*' in t and '_Sem rotina (uso avulso ou parado)_' in t and '• Reef Roids' in t and 'Produto antigo' not in t, 'todos os produtos errado:\n' + t)
+    pg.click('#rel-uso'); W(200)
+    t = pg.evaluate('rTexto')
+    ok('*O que usei* (7 dias)' in t and 'All-For-Reef: 3×, 5 ml no total' in t and 'Magnesium: 1×, 12,5 g no total' in t, 'quanto usei errado:\n' + t)
+    # desde uma data
+    pg.click('#mais .seg-item:has-text("Desde")'); W(300)
+    ok(pg.locator('#rel-desde').count() == 1 and '_Desde ' in pg.evaluate('rTexto'), 'periodo Desde nao abriu a data')
+    d3 = (HOJE_LOCAL - dt.timedelta(days=2)).strftime('%Y-%m-%d')
+    pg.fill('#rel-desde', d3); pg.dispatch_event('#rel-desde', 'change'); W(500)
+    t = pg.evaluate('rTexto')
+    dd = (HOJE_LOCAL - dt.timedelta(days=2)).strftime('%d/%m')
+    ok(f'_Desde {dd}_' in t and f'*O que usei* (desde {dd})' in t and f'(desde {dd})' in t and '1 TPA, 12 L' in t, 'relatorio desde 2 dias atras errado:\n' + t)
+    velho = (HOJE_LOCAL - dt.timedelta(days=170)).strftime('%Y-%m-%d')
+    pg.fill('#rel-desde', velho); pg.dispatch_event('#rel-desde', 'change'); W(1200)
+    t = pg.evaluate('rTexto')
+    ok('Produto antigo: 1×, 4 ml no total' in t, 'data antiga nao buscou as doses de 150 dias atras:\n' + t)
+    ok('mín 6,90' in t, 'data antiga nao buscou os testes de 160 dias atras')
+    ok(not re.search(r'undefined|NaN|null|\[object', t), 'relatorio desde data antiga com lixo')
+    ok(pg.input_value('#rel-desde') == velho, 'a data escolhida nao ficou no campo')
+    pg.click('#rel-copiar'); W(300)
+    ok(pg.evaluate('navigator.clipboard.readText()') == pg.evaluate('rTexto'), 'copiar com opcoes novas nao bate com a previa')
+    foto('relatorio_opcoes', True)
+    print('\n----- DESDE DATA ANTIGA -----\n' + t + '\n-----')
 
     sec('Financas: gasto, deposito, lista de compras')
     aba('financas'); pg.click('#f-abas button >> nth=0'); W(200)

@@ -28,7 +28,8 @@ const M_ITENS = [
 ];
 
 const R_NIVEIS = [['resumido', 'Resumido'], ['medio', 'Médio'], ['completo', 'Completo']];
-const R_PERIODOS = [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias']];
+const R_PERIODOS = [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['desde', 'Desde...']];
+const R_GRUPOS = [['LPS', 'LPS'], ['SPS', 'SPS'], ['mole', 'Soft'], ['zoa', 'Zoanthus e palythoas'], ['peixe', 'Peixes'], ['invertebrado', 'Invertebrados'], ['outros', 'Outros']];
 const R_SECOES = [['params', 'Parâmetros'], ['feito', 'O que foi feito'], ['produtos', 'Produtos em uso'], ['rotinas', 'Rotinas'], ['habitantes', 'Habitantes'], ['notas', 'Notas e saúde']];
 const R_PADRAO = { resumido: ['params'], medio: ['params', 'feito', 'produtos'], completo: R_SECOES.map((x) => x[0]) };
 
@@ -36,6 +37,12 @@ let mAba = null; // null = o menu
 let rNivel = 'resumido';
 let rPeriodo = '7';
 let rSecoes = R_PADRAO.resumido.slice();
+let rDesde = null;            // 'AAAA-MM-DD' do periodo "Desde..."
+let rProdutos = 'uso';        // 'uso' = so os que estao em rotina ligada; 'todos' = todos os cadastrados
+let rUsoNoPeriodo = false;    // lista quanto de cada produto foi usado no periodo
+let rGrupos = ['LPS', 'SPS', 'mole', 'peixe', 'invertebrado', 'outros']; // Soft ja inclui zoas e palys
+let rTexto = '';              // o ultimo relatorio montado (o que Copiar e Enviar usam)
+let rExtra = null;            // dados buscados para um "Desde" mais antigo do que o app carrega
 
 function desenharMais() {
   const topo = $('#m-abas');
@@ -87,8 +94,30 @@ function oRelatorio(caixa) {
 
   caixa.appendChild(el('h3', null, 'Período'));
   const periodo = el('div', 'chips');
-  segmentado(periodo, R_PERIODOS, rPeriodo, (v) => { rPeriodo = v; desenharMais(); });
+  segmentado(periodo, R_PERIODOS, rPeriodo, (v) => {
+    rPeriodo = v;
+    if (v === 'desde' && !rDesde) rDesde = isoDiaLocal(new Date(Date.now() - 30 * DIA_MS));
+    desenharMais();
+    if (v === 'desde') rBuscarDesde();
+  });
   caixa.appendChild(periodo);
+  if (rPeriodo === 'desde') {
+    const l = el('label', 'campo');
+    l.appendChild(el('span', 'campo-rot', 'Desde o dia'));
+    const d = document.createElement('input');
+    d.type = 'date';
+    d.id = 'rel-desde';
+    d.value = rDesde;
+    d.max = isoDiaLocal(new Date());
+    d.onchange = () => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.value) || d.value > d.max) { d.value = rDesde; return; }
+      rDesde = d.value;
+      desenharMais();
+      rBuscarDesde();
+    };
+    l.appendChild(d);
+    caixa.appendChild(l);
+  }
 
   caixa.appendChild(el('h3', null, 'O que entra'));
   const secoes = el('div', 'chips');
@@ -102,7 +131,34 @@ function oRelatorio(caixa) {
   });
   caixa.appendChild(secoes);
 
-  const texto = montarRelatorio(rNivel, Number(rPeriodo), rSecoes);
+  if (rSecoes.includes('produtos')) {
+    caixa.appendChild(el('h3', null, 'Produtos: quais mostrar'));
+    const qp = el('div', 'chips');
+    segmentado(qp, [['uso', 'Só os em uso agora'], ['todos', 'Todos os cadastrados']], rProdutos, (v) => { rProdutos = v; desenharMais(); });
+    caixa.appendChild(qp);
+    const cu = el('div', 'chips');
+    const bu = el('button', `chip${rUsoNoPeriodo ? ' ativo' : ''}`, 'Mostrar quanto usei no período');
+    bu.id = 'rel-uso';
+    bu.onclick = () => { rUsoNoPeriodo = !rUsoNoPeriodo; desenharMais(); };
+    cu.appendChild(bu);
+    caixa.appendChild(cu);
+  }
+  if (rSecoes.includes('habitantes')) {
+    caixa.appendChild(el('h3', null, 'Habitantes: quais grupos'));
+    const cg = el('div', 'chips');
+    R_GRUPOS.forEach(([id, rotulo]) => {
+      const b = el('button', `chip${rGrupos.includes(id) ? ' ativo' : ''}`, rotulo);
+      b.onclick = () => { rGrupos = rGrupos.includes(id) ? rGrupos.filter((x) => x !== id) : [...rGrupos, id]; desenharMais(); };
+      cg.appendChild(b);
+    });
+    caixa.appendChild(cg);
+    caixa.appendChild(el('div', 'sub', 'Soft inclui zoanthus e palythoas. Marcando os dois, eles saem numa lista própria.'));
+  }
+
+  const desde = rPeriodo === 'desde' ? rDesde : null;
+  const diasPer = desde ? Math.max(1, Math.ceil((Date.now() - qDia(desde, 0).getTime()) / DIA_MS)) : Number(rPeriodo);
+  const texto = montarRelatorio(rNivel, diasPer, rSecoes, { desde, produtos: rProdutos, uso: rUsoNoPeriodo, grupos: rGrupos });
+  rTexto = texto;
   const bot = el('div', 'linha-botoes');
   const copiar = el('button', 'primary', 'Copiar');
   copiar.id = 'rel-copiar';
@@ -125,6 +181,39 @@ function oRelatorio(caixa) {
   bolha.id = 'rel-previa';
   bolha.innerHTML = zapParaHtml(texto);
   caixa.appendChild(bolha);
+}
+
+/**
+ * O app carrega uns 100 dias de registros. Se o "Desde" for mais antigo, busca o resto so para o
+ * relatorio (em paginas, por causa do limite de linhas por resposta) e redesenha.
+ */
+async function rBuscarDesde() {
+  const desde = rDesde;
+  if (!desde || (rExtra && rExtra.desde <= desde)) return;
+  const de = qDia(desde, 0);
+  if (Date.now() - de.getTime() <= 95 * DIA_MS) return;
+  const isoDe = de.toISOString();
+  const tudo = async (tabela, col) => {
+    const out = [];
+    for (let pag = 0; pag < 8; pag++) {
+      const parte = await buscar(tabela, `deleted_at=is.null&${col}=gte.${isoDe}&order=${col}.desc&limit=1000&offset=${pag * 1000}`);
+      out.push(...(parte || []));
+      if (!parte || parte.length < 1000) break;
+    }
+    return out;
+  };
+  ocupado(true);
+  try {
+    const [testes, tpas, doses, notas, logs] = await Promise.all([
+      tudo('water_tests', 'medido_em'), tudo('water_changes', 'feita_em'), tudo('dosings', 'dosado_em'), tudo('events', 'ocorrido_em'), tudo('routine_logs', 'previsto_para'),
+    ]);
+    rExtra = { desde, testes, tpas, doses, notas, logs };
+    if (mAba === 'relatorio') desenharMais();
+  } catch (e) {
+    toast(`Não carregou o período todo: ${e.message}`, true);
+  } finally {
+    ocupado(false);
+  }
 }
 
 async function copiarTexto(texto) {
@@ -161,19 +250,31 @@ function rSeta(p, delta) {
   return `${delta > 0 ? '↑' : '↓'} ${formatar(p, Math.abs(delta))}`;
 }
 
-/** Frequencia de uma rotina em palavras, sem a hora. */
+/** Frequencia de uma rotina em palavras, sem a hora: "3× por semana (seg, qua, sex)". */
 function rFrequencia(r) {
   const dias = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
   if (r.recorrencia === 'diaria') return 'todo dia';
-  if (r.recorrencia === 'dias_da_semana') return (r.dias_semana || []).slice().sort().map((d) => dias[d - 1]).join(', ') || 'sem dia';
+  if (r.recorrencia === 'dias_da_semana') {
+    const ds = (r.dias_semana || []).slice().sort();
+    if (!ds.length) return 'sem dia marcado';
+    if (ds.length === 7) return 'todo dia';
+    return `${ds.length}× por semana (${ds.map((d) => dias[d - 1]).join(', ')})`;
+  }
   if (r.recorrencia === 'a_cada_n_dias') return r.intervalo_n === 1 ? 'todo dia' : `a cada ${r.intervalo_n} dias`;
-  if (r.recorrencia === 'a_cada_n_semanas') return r.intervalo_n === 1 ? 'toda semana' : `a cada ${r.intervalo_n} semanas`;
+  if (r.recorrencia === 'a_cada_n_semanas') return r.intervalo_n === 1 ? '1× por semana' : `a cada ${r.intervalo_n} semanas`;
   return r.proxima_em ? `uma vez, em ${rDia(new Date(r.proxima_em).getTime())}` : 'uma vez';
 }
 
+/** Linha de uma rotina de dosagem: produto, dose para o volume do aquario e frequencia. */
+function rLinhaDose(r) {
+  const p = (dados.produtosTodos || dados.produtos).find((x) => x.id === r.product_id);
+  const q = p ? doseDe(p, volume()) : null;
+  return `• ${p ? p.nome : r.titulo}: ${q != null ? `${`${numCurto(q)} ${p.dose_unidade || ''}`.trim()}, ` : ''}${rFrequencia(r)}`;
+}
+
 /** Leituras confiaveis de um parametro, da mais velha para a mais nova. */
-function rLeituras(p) {
-  return dados.testes.filter((t) => t.parametro === p && !t.baixa_confianca)
+function rLeituras(p, testes) {
+  return (testes || dados.testes).filter((t) => t.parametro === p && !t.baixa_confianca)
     .map((t) => ({ em: new Date(t.medido_em).getTime(), v: Number(t.valor) })).sort((a, b) => a.em - b.em);
 }
 
@@ -181,9 +282,13 @@ function rLeituras(p) {
  * Texto do relatorio para o WhatsApp.
  * nivel: resumido (como esta agora), medio (o que mudou e o que foi feito) ou completo (tudo, dia a dia).
  */
-function montarRelatorio(nivel, dias, secoes) {
+function montarRelatorio(nivel, dias, secoes, op) {
+  op = op || {};
   const agora = Date.now();
-  const de = agora - dias * DIA_MS;
+  const de = op.desde ? qDia(op.desde, 0).getTime() : agora - dias * DIA_MS;
+  // "Desde" mais antigo do que o app carrega usa o que foi buscado so para o relatorio
+  const src = op.desde && rExtra && rExtra.desde <= op.desde ? rExtra : dados;
+  const per = op.desde ? `desde ${rDia(de)}` : `${dias} dias`;
   const dentro = (ms) => ms >= de && ms <= agora;
   const tem = (s) => secoes.includes(s);
   const nomes = {};
@@ -191,22 +296,23 @@ function montarRelatorio(nivel, dias, secoes) {
   const B = []; // blocos, separados por linha em branco
 
   const cab = [`🪸 *${(dados.tanque && dados.tanque.nome) || 'Luluco Reef'}* · ${rDia(agora)}`];
-  if (nivel !== 'resumido') cab.push(`_Últimos ${dias} dias_`);
+  if (op.desde) cab.push(`_Desde ${rDia(de)}_`);
+  else if (nivel !== 'resumido') cab.push(`_Últimos ${dias} dias_`);
   B.push(cab.join('\n'));
 
-  const tpas = dados.tpas.filter((t) => dentro(new Date(t.feita_em).getTime())).sort((a, b) => new Date(a.feita_em) - new Date(b.feita_em));
-  const doses = dados.doses.filter((d) => dentro(new Date(d.dosado_em).getTime())).sort((a, b) => new Date(a.dosado_em) - new Date(b.dosado_em));
-  const notas = dados.notas.filter((n) => dentro(new Date(n.ocorrido_em).getTime())).sort((a, b) => new Date(a.ocorrido_em) - new Date(b.ocorrido_em));
+  const tpas = src.tpas.filter((t) => dentro(new Date(t.feita_em).getTime())).sort((a, b) => new Date(a.feita_em) - new Date(b.feita_em));
+  const doses = src.doses.filter((d) => dentro(new Date(d.dosado_em).getTime())).sort((a, b) => new Date(a.dosado_em) - new Date(b.dosado_em));
+  const notas = src.notas.filter((n) => dentro(new Date(n.ocorrido_em).getTime())).sort((a, b) => new Date(a.ocorrido_em) - new Date(b.ocorrido_em));
   const rotPorId = {};
   (dados.rotinasTodas || dados.rotinas).forEach((r) => { rotPorId[r.id] = r; });
-  const logs = dados.logs.filter((l) => !l.deleted_at && rotPorId[l.routine_id] && dentro(new Date(l.feito_em || l.previsto_para).getTime()));
+  const logs = src.logs.filter((l) => !l.deleted_at && rotPorId[l.routine_id] && dentro(new Date(l.feito_em || l.previsto_para).getTime()));
 
   // ---- parametros
   if (tem('params')) {
-    const L = [nivel === 'resumido' ? '*Parâmetros*' : `*Parâmetros* (${dias} dias)`];
+    const L = [nivel === 'resumido' ? '*Parâmetros*' : `*Parâmetros* (${per})`];
     let algum = false;
     PARAMS.forEach((p) => {
-      const todas = rLeituras(p);
+      const todas = rLeituras(p, src.testes);
       if (!todas.length) return;
       algum = true;
       const ult = todas[todas.length - 1];
@@ -232,7 +338,7 @@ function montarRelatorio(nivel, dias, secoes) {
         const r = dados.ranges[p];
         if (r) L.push(`   faixa ideal: ${formatar(p, Number(r.ideal_min))} a ${formatar(p, Number(r.ideal_max))}`);
         if (noPeriodo.length) L.push(`   medições: ${noPeriodo.map((x) => `${rDia(x.em)} ${formatar(p, x.v)}`).join(' · ')}`);
-        const duvidosas = dados.testes.filter((t) => t.parametro === p && t.baixa_confianca && dentro(new Date(t.medido_em).getTime()));
+        const duvidosas = src.testes.filter((t) => t.parametro === p && t.baixa_confianca && dentro(new Date(t.medido_em).getTime()));
         if (duvidosas.length) L.push(`   leituras duvidosas (fora da conta): ${duvidosas.map((t) => `${rDia(new Date(t.medido_em).getTime())} ${formatar(p, Number(t.valor))}`).join(' · ')}`);
       }
     });
@@ -250,7 +356,7 @@ function montarRelatorio(nivel, dias, secoes) {
       // linha do tempo: o que foi medido e feito em cada dia, para ver o que veio depois do que
       const porDia = {};
       const dia = (ms) => { const k = diaDe(ms).getTime(); return (porDia[k] = porDia[k] || { med: [], linhas: [], rot: [] }); };
-      dados.testes.filter((t) => dentro(new Date(t.medido_em).getTime())).sort((a, b) => new Date(a.medido_em) - new Date(b.medido_em))
+      src.testes.filter((t) => dentro(new Date(t.medido_em).getTime())).sort((a, b) => new Date(a.medido_em) - new Date(b.medido_em))
         .forEach((t) => dia(new Date(t.medido_em).getTime()).med.push(`${ROTULOS[t.parametro] || t.parametro} ${formatar(t.parametro, Number(t.valor))}${t.baixa_confianca ? ' (duvidosa)' : ''}`));
       tpas.forEach((t) => dia(new Date(t.feita_em).getTime()).linhas.push(`TPA de ${numCurto(Number(t.litros))} L${t.salinidade_nova_agua ? `, água nova a ${formatar('salinidade', Number(t.salinidade_nova_agua))}` : ''}${t.observacao ? ` (${t.observacao})` : ''}`));
       doses.forEach((d) => dia(new Date(d.dosado_em).getTime()).linhas.push(`Dose: ${nomes[d.product_id] || 'produto'}${d.quantidade != null ? ` ${numCurto(Number(d.quantidade))} ${d.unidade || ''}` : ''}`.trimEnd()));
@@ -274,7 +380,7 @@ function montarRelatorio(nivel, dias, secoes) {
       });
       B.push(L.join('\n'));
     } else {
-      const L = [`*O que foi feito* (${dias} dias)`];
+      const L = [`*O que foi feito* (${per})`];
       if (tpas.length) L.push(`• ${tpas.length} TPA${tpas.length > 1 ? 's' : ''}, ${numCurto(tpas.reduce((a, t) => a + Number(t.litros), 0))} L no total (${tpas.map((t) => rDia(new Date(t.feita_em).getTime())).join(', ')})`);
       else L.push('• Nenhuma TPA');
       const porProduto = {};
@@ -294,56 +400,92 @@ function montarRelatorio(nivel, dias, secoes) {
     }
   }
 
-  // ---- produtos em uso
+  // ---- produtos
+  const rotDose = dados.rotinas.filter((r) => r.tipo === 'dosagem' && r.recorrencia !== 'unica').sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
   if (tem('produtos')) {
-    const L = ['*Produtos em uso*'];
-    const usados = new Set();
-    dados.rotinas.filter((r) => r.tipo === 'dosagem' && r.recorrencia !== 'unica').sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')).forEach((r) => {
-      const p = (dados.produtosTodos || dados.produtos).find((x) => x.id === r.product_id);
-      const q = p ? doseDe(p, volume()) : null;
-      if (p) usados.add(p.id);
-      L.push(`• ${p ? p.nome : r.titulo}: ${q != null ? `${numCurto(q)} ${p.dose_unidade || ''}`.trim() + ', ' : ''}${rFrequencia(r)}`);
-    });
-    const avulsos = [...new Set(doses.map((d) => d.product_id))].filter((id) => !usados.has(id));
-    avulsos.forEach((id) => {
-      const lista = doses.filter((d) => d.product_id === id);
-      L.push(`• ${nomes[id] || 'Produto'}: avulso, ${lista.length}× em ${dias} dias`);
-    });
-    if (L.length === 1) L.push('Nenhum produto em rotina.');
+    const L = [op.produtos === 'todos' ? '*Produtos*' : '*Produtos em uso*'];
+    rotDose.forEach((r) => L.push(rLinhaDose(r)));
+    if (!rotDose.length) L.push('Nenhum produto em rotina ligada.');
     if (dados.tanque && dados.tanque.sal_atual) L.push(`• Sal: ${dados.tanque.sal_atual}`);
-    B.push(L.join('\n'));
-  }
-
-  // ---- rotinas
-  if (tem('rotinas')) {
-    const L = ['*Rotinas*'];
-    const lista = dados.rotinas.filter((r) => r.tipo !== 'dosagem' && r.recorrencia !== 'unica').sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
-    lista.forEach((r) => {
-      let linha = `• ${r.titulo}: ${rFrequencia(r)}`;
-      if (nivel === 'completo') {
-        const meus = logs.filter((l) => l.routine_id === r.id);
-        const f = meus.filter((l) => l.status === 'feito').length;
-        const pu = meus.filter((l) => l.status === 'pulado').length;
-        if (f || pu) linha += ` (${f} feita${f === 1 ? '' : 's'}${pu ? `, ${pu} pulada${pu === 1 ? '' : 's'}` : ''})`;
+    if (op.produtos === 'todos') {
+      const emRotina = new Set(rotDose.map((r) => r.product_id));
+      const resto = dados.produtos.filter((p) => !emRotina.has(p.id)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+      if (resto.length) {
+        L.push('_Sem rotina (uso avulso ou parado)_');
+        resto.forEach((p) => {
+          const q = doseDe(p, volume());
+          L.push(`• ${p.nome}${q != null ? `: ${`${numCurto(q)} ${p.dose_unidade || ''}`.trim()} por dose` : ''}`);
+        });
       }
-      L.push(linha);
-    });
-    if (!lista.length) L.push('Nenhuma rotina ligada.');
+    }
+    B.push(L.join('\n'));
+
+    if (op.uso) {
+      const U = [`*O que usei* (${per})`];
+      const porProduto = {};
+      doses.forEach((d) => { (porProduto[d.product_id] = porProduto[d.product_id] || []).push(d); });
+      Object.entries(porProduto).sort((a, b) => (nomes[a[0]] || '').localeCompare(nomes[b[0]] || '', 'pt-BR')).forEach(([id, lista]) => {
+        const total = lista.reduce((a, d) => a + Number(d.quantidade || 0), 0);
+        const un = (lista.find((d) => d.unidade) || {}).unidade || '';
+        const ini = rDia(new Date(lista[0].dosado_em).getTime());
+        const fim = rDia(new Date(lista[lista.length - 1].dosado_em).getTime());
+        U.push(`• ${nomes[id] || 'Produto'}: ${lista.length}×${total > 0 ? `, ${`${numCurto(total)} ${un}`.trim()} no total` : ''} (${ini === fim ? ini : `${ini} a ${fim}`})`);
+        if (nivel === 'completo') U.push(`   ${lista.map((d) => `${rDia(new Date(d.dosado_em).getTime())}${d.quantidade != null ? ` ${numCurto(Number(d.quantidade))}` : ''}`).join(' · ')}`);
+      });
+      if (U.length === 1) U.push('Nenhuma dose registrada no período.');
+      B.push(U.join('\n'));
+    }
+  }
+
+  // ---- rotinas: tudo que esta ligado, com a frequencia
+  if (tem('rotinas')) {
+    const L = ['*Rotinas ligadas*'];
+    const feitas = (r) => {
+      if (nivel !== 'completo') return '';
+      const meus = logs.filter((l) => l.routine_id === r.id);
+      const f = meus.filter((l) => l.status === 'feito').length;
+      const pu = meus.filter((l) => l.status === 'pulado').length;
+      return f || pu ? ` (${f} feita${f === 1 ? '' : 's'}${pu ? `, ${pu} pulada${pu === 1 ? '' : 's'}` : ''})` : '';
+    };
+    if (rotDose.length) {
+      L.push('_Produtos_');
+      rotDose.forEach((r) => L.push(rLinhaDose(r) + feitas(r)));
+    }
+    const lista = dados.rotinas.filter((r) => r.tipo !== 'dosagem' && r.recorrencia !== 'unica').sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
+    if (lista.length) {
+      L.push('_TPA, testes e manutenção_');
+      lista.forEach((r) => L.push(`• ${r.titulo}: ${rFrequencia(r)}${feitas(r)}`));
+    }
+    if (L.length === 1) L.push('Nenhuma rotina ligada.');
     B.push(L.join('\n'));
   }
 
-  // ---- habitantes
+  // ---- habitantes: os grupos marcados, com todos os nomes
   if (tem('habitantes')) {
     const ativos = dados.habitantes.filter((h) => h.status === 'ativo');
-    const L = [`*Habitantes* (${ativos.reduce((a, h) => a + (h.quantidade || 0), 0)})`];
-    [['coral', 'Corais'], ['peixe', 'Peixes'], ['invertebrado', 'Invertebrados'], ['anemona', 'Anêmonas'], ['alga', 'Algas']].forEach(([tipo, rot]) => {
-      const g = ativos.filter((h) => h.tipo === tipo);
-      if (!g.length) return;
-      const n = g.reduce((a, h) => a + (h.quantidade || 0), 0);
-      if (nivel === 'completo') L.push(`• ${rot} (${n}): ${g.map((h) => `${h.quantidade > 1 ? `${h.quantidade}× ` : ''}${h.nome_popular}`).join(', ')}`);
-      else L.push(`• ${rot}: ${n}`);
+    const grupos = op.grupos || R_GRUPOS.map((g) => g[0]);
+    const zoaSeparado = grupos.includes('zoa');
+    const doGrupo = (g, h) => {
+      const cat = h.tipo === 'coral' ? h.categoria : null;
+      if (g === 'LPS' || g === 'SPS' || g === 'zoa') return cat === g;
+      // Soft inclui zoanthus e palythoas, a nao ser que eles tenham a lista propria marcada
+      if (g === 'mole') return cat === 'mole' || (cat === 'zoa' && !zoaSeparado);
+      if (g === 'peixe' || g === 'invertebrado') return h.tipo === g;
+      return !['peixe', 'invertebrado'].includes(h.tipo) && !['LPS', 'SPS', 'mole', 'zoa'].includes(cat);
+    };
+    const qtd = (l) => l.reduce((a, h) => a + (h.quantidade || 0), 0);
+    const L = [];
+    let total = 0;
+    R_GRUPOS.filter(([g]) => grupos.includes(g)).forEach(([g, rot]) => {
+      const l = ativos.filter((h) => doGrupo(g, h)).sort((a, b) => a.nome_popular.localeCompare(b.nome_popular, 'pt-BR'));
+      if (!l.length) return;
+      total += qtd(l);
+      const nome = g === 'mole' && !zoaSeparado ? 'Soft (com zoanthus e palythoas)' : rot;
+      L.push(`_${nome}_ (${qtd(l)})`);
+      l.forEach((h) => L.push(`• ${h.quantidade > 1 ? `${h.quantidade}× ` : ''}${h.nome_popular}`));
     });
-    if (!ativos.length) L.push('Nenhum cadastrado.');
+    L.unshift(`*Habitantes* (${total})`);
+    if (L.length === 1) L.push(grupos.length ? 'Nenhum habitante nesses grupos.' : 'Marque pelo menos um grupo.');
     B.push(L.join('\n'));
   }
 
