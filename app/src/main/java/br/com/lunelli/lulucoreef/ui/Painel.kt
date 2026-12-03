@@ -500,7 +500,7 @@ private fun AdiarDialog(vm: MainViewModel, o: Occurrence, now: Long, close: () -
                 Muted(if (quando <= now && !semHora) "Escolha um horário daqui para a frente." else "Ela sai de hoje e volta a aparecer e avisar na data escolhida.")
             }
         },
-        confirmButton = { TextButton(enabled = semHora || quando > now, onClick = { vm.postpone(o, quando); close() }) { Text("Adiar") } },
+        confirmButton = { TextButton(enabled = semHora || quando > now, modifier = Modifier.testTag("adiar_confirmar"), onClick = { vm.postpone(o, quando); close() }) { Text("Adiar") } },
         dismissButton = { TextButton(onClick = close) { Text("Cancelar") } },
     )
 }

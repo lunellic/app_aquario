@@ -362,6 +362,22 @@ class SmokeTest {
                     compose.onAllNodesWithText("Métricas principais", ignoreCase = true).fetchSemanticsNodes().isNotEmpty()
             }
             shot("painel")
+            // adiar a primeira pendencia para amanha: a vez original fica resolvida como adiada e
+            // nasce uma atividade de uma vez so (aqui tem que funcionar de verdade, nao so abrir)
+            compose.onAllNodesWithText("Adiar").onFirst().performScrollTo().performClick()
+            compose.waitForIdle()
+            shot("adiar")
+            compose.onNodeWithText("Amanhã").performClick()
+            compose.onNodeWithTag("adiar_confirmar").performClick()
+            compose.waitUntil(10_000) {
+                runBlocking {
+                    val adiada = app.graph.db.routineLogs().all().first().any { it.status == "pulado" && it.observacao?.startsWith("Adiada para") == true }
+                    val nova = app.graph.db.routines().all().first().any { it.recorrencia == "unica" && it.instrucao?.contains("Adiada de") == true && (it.proximaEm ?: 0) > System.currentTimeMillis() }
+                    adiada && nova
+                }
+            }
+            compose.waitForIdle()
+            shot("painel_adiada")
             // teste de um parametro so (toque no card do Calcio): roleta alta e historico ao lado
             step {
                 compose.onNodeWithTag("card_ca").performScrollTo().performClick()
