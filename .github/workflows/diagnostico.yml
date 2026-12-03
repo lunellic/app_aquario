@@ -26,6 +26,15 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
+      - name: Agenda - conclui o teste do sal e cria o do calcio (temporario)
+        continue-on-error: true
+        run: |
+          q="with alvo as (select id, user_id, proxima_em, horario, com_horario from public.routines where titulo = 'Refazer testes da água nova (KH, Ca, Mg)' and deleted_at is null limit 1), lg as (insert into public.routine_logs (user_id, routine_id, previsto_para, status, feito_em, observacao) select user_id, id, proxima_em, 'feito', now(), 'Teste do sal novo a 1,025: virou a referência do sal' from alvo where not exists (select 1 from public.routine_logs l where l.routine_id = alvo.id and l.status = 'feito' and l.deleted_at is null) returning 1), nova as (insert into public.routines (user_id, titulo, tipo, recorrencia, horario, com_horario, proxima_em, instrucao, ativa) select user_id, 'Refazer o teste de cálcio da água nova', 'outro', 'unica', horario, com_horario, (date '2026-12-10' + horario) at time zone 'America/Sao_Paulo', 'Na água nova da TPA (sal a 1,025), medir só o cálcio. O resultado é da água nova, não do aquário: não registrar como teste. Atualizar a referência do sal em Calculadoras.', true from alvo where not exists (select 1 from public.routines where titulo = 'Refazer o teste de cálcio da água nova' and deleted_at is null) returning 1) select (select count(*) from alvo) as rotina_achada, (select count(*) from lg) as marcada_feita, (select count(*) from nova) as nova_criada, (select count(*) from public.water_tests where deleted_at is null and medido_em > now() - interval '30 hours' and ((parametro = 'kh' and valor = 7.6) or (parametro = 'ca' and valor = 365) or (parametro = 'mg' and valor = 1260))) as testes_com_valores_do_sal, (select count(*) from public.water_tests where deleted_at is null and medido_em > now() - interval '30 hours') as testes_ultimas_30h"
+          jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
+          code=$(curl -sS -o /tmp/out.json -w '%{http_code}' -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json)
+          echo "HTTP $code"; cat /tmp/out.json; echo
+
       - name: Ler o diario
         continue-on-error: true
         run: |
