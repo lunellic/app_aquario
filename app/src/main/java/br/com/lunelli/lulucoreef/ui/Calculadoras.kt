@@ -5,7 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -14,6 +16,7 @@ import br.com.lunelli.lulucoreef.domain.BUFFERS
 import br.com.lunelli.lulucoreef.domain.Params
 import br.com.lunelli.lulucoreef.domain.normalizeSalinity
 import br.com.lunelli.lulucoreef.domain.numShort
+import br.com.lunelli.lulucoreef.domain.parseNum
 import kotlin.math.roundToInt
 
 private fun num(s: String): Double? = s.replace(',', '.').trim().toDoubleOrNull()
@@ -80,7 +83,7 @@ fun CalculadorasScreen(vm: MainViewModel) {
         }
 
         SectionTitle("Referência do sal")
-        ReferenciaDoSal()
+        ReferenciaDoSal(vm)
 
         SectionTitle("Correção de KH, Ca e Mg")
         Correcao(vm)
@@ -144,28 +147,63 @@ private fun Result(title: String, sub: String) {
 }
 
 /**
- * Sal Blue Treasure Reef, amostra que o Lucas testou em 03/11 a 1,025. Em 1,026 a agua leva cerca
- * de 4% mais de tudo (a conta e linear em densidade - 1: 0,026 / 0,025).
+ * Referencia do sal: KH, calcio e magnesio de uma amostra da agua nova, medidos por ele a 1,025.
+ * Fica no cadastro do aquario (sincroniza com o celular) e e editavel aqui: lote novo de sal, valores
+ * novos. Em 1,026 a agua leva cerca de 4% mais de tudo (a conta e linear em densidade - 1).
+ * Os numeros abaixo valem so enquanto o cadastro nao tiver os dele.
  */
-private val SAL_REF = listOf("kh" to 7.7, "ca" to 400.0, "mg" to 1200.0)
+private val SAL_REF_PADRAO = listOf("kh" to 7.6, "ca" to 365.0, "mg" to 1260.0)
 
 @Composable
-private fun ReferenciaDoSal() {
+private fun ReferenciaDoSal(vm: MainViewModel) {
+    val tank by vm.tank.collectAsStateWithLifecycle()
+    var editar by remember { mutableStateOf(false) }
+    val t = tank
+    val ref = listOf("kh" to (t?.salRefKh ?: SAL_REF_PADRAO[0].second), "ca" to (t?.salRefCa ?: SAL_REF_PADRAO[1].second), "mg" to (t?.salRefMg ?: SAL_REF_PADRAO[2].second))
+    if (editar && t != null) EditarSalRef(vm, t, ref) { editar = false }
     Panel(Modifier.fillMaxWidth()) {
-        Text("Blue Treasure Reef", fontWeight = FontWeight.SemiBold)
-        Muted("Amostra testada em 03/11, kits Aquaforest. É o que a água nova da TPA leva para o aquário.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t?.salAtual?.takeIf { it.isNotBlank() } ?: "Sal em uso", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+            if (t != null) TextButton(onClick = { editar = true }, modifier = Modifier.testTag("editar_sal_ref")) { Text("Editar") }
+        }
+        Muted("Amostra da água nova testada${t?.salRefEm?.let { " em " + fmtIsoDay(it) } ?: ""}, a 1,025. É o que a TPA leva para o aquário.")
         Spacer(Modifier.height(8.dp))
         listOf(1.025, 1.026).forEach { d ->
             val f = (d - 1) / 0.025
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                 Text(String.format(java.util.Locale("pt", "BR"), "%.3f", d), Modifier.width(80.dp), fontWeight = FontWeight.Medium)
-                SAL_REF.forEach { (p, v) ->
+                ref.forEach { (p, v) ->
                     Text("${Params.label(p)} ${Params.format(p, v * f)}", Modifier.weight(1f))
                 }
             }
         }
         Muted("Se o aquário está acima disso, a TPA puxa para baixo; abaixo, puxa para cima.")
     }
+}
+
+@Composable
+private fun EditarSalRef(vm: MainViewModel, t: br.com.lunelli.lulucoreef.data.TankConfig, ref: List<Pair<String, Double>>, close: () -> Unit) {
+    var kh by remember { mutableStateOf(Params.format("kh", ref[0].second)) }
+    var ca by remember { mutableStateOf(Params.format("ca", ref[1].second)) }
+    var mg by remember { mutableStateOf(Params.format("mg", ref[2].second)) }
+    var dia by remember { mutableStateOf<String?>(java.time.LocalDate.now().toString()) }
+    val v = listOf(parseNum(kh), parseNum(ca), parseNum(mg))
+    val ok = v.all { it != null && it > 0 }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Referência do sal") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Muted("Resultado do teste da água nova, com o sal batido a 1,025. Não entra como teste do aquário.")
+                NumInput("KH (dKH)", kh, Modifier.fillMaxWidth()) { kh = it }
+                NumInput("Cálcio (ppm)", ca, Modifier.fillMaxWidth()) { ca = it }
+                NumInput("Magnésio (ppm)", mg, Modifier.fillMaxWidth()) { mg = it }
+                DateField("Testado em", dia) { dia = it }
+            }
+        },
+        confirmButton = { TextButton(enabled = ok, onClick = { vm.save(t.copy(salRefKh = v[0], salRefCa = v[1], salRefMg = v[2], salRefEm = dia)); close() }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancelar") } },
+    )
 }
 
 /**

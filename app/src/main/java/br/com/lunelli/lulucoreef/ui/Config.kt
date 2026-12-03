@@ -114,6 +114,11 @@ fun ConfigScreen(vm: MainViewModel) {
                 OutlinedButton(onClick = { Previa.modo = Modo.DESCANSO }) { Text("Ver o standby") }
                 OutlinedButton(onClick = { Previa.modo = Modo.NOITE }) { Text("Ver o modo noite") }
             }
+            // com timer contando, as duas telas viram o timer em destaque
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { Previa.modo = Modo.TIMER }) { Text("Standby com timer") }
+                OutlinedButton(onClick = { Previa.modo = Modo.TIMER_NOITE }) { Text("Noite com timer") }
+            }
             Muted("Mostra a tela na hora. Toque em qualquer lugar para voltar.")
         }
 

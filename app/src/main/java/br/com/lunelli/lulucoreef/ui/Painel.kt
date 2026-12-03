@@ -43,7 +43,9 @@ import br.com.lunelli.lulucoreef.data.ParamRange
 import br.com.lunelli.lulucoreef.data.Product
 import br.com.lunelli.lulucoreef.data.Routine
 import br.com.lunelli.lulucoreef.data.reliable
+import br.com.lunelli.lulucoreef.domain.ADIADA_PARA
 import br.com.lunelli.lulucoreef.domain.Alert
+import br.com.lunelli.lulucoreef.domain.foiAdiada
 import br.com.lunelli.lulucoreef.domain.allAlerts
 import br.com.lunelli.lulucoreef.domain.DAY_MS
 import br.com.lunelli.lulucoreef.domain.HealthScore
@@ -324,7 +326,9 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
         else -> o.routine.instrucao.orEmpty()
     }
     var editar by remember { mutableStateOf(false) }
+    var adiando by remember { mutableStateOf(false) }
     if (editar) DoneDialog(vm, o) { editar = false }
+    if (adiando) AdiarDialog(vm, o, now) { adiando = false }
     Column(Modifier.fillMaxWidth().then(if (!o.open) Modifier.clickable { editar = true } else Modifier).padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (o.semHorario) "" else fmtTime(o.dueAt), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (due) Luluco.CoralText else if (o.open) Luluco.Cream else Luluco.TextFaint, modifier = Modifier.width(62.dp))
@@ -336,7 +340,7 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
             when (o.state) {
                 // mostra a hora real em que foi marcado (com a data, se foi em outro dia)
                 OccState.FEITO -> Badge(o.log?.feitoEm?.let { f -> "feito " + (if (f.toLocalDate(vm.zone) != o.dueAt.toLocalDate(vm.zone)) fmtDateTime(f) else fmtTime(f)) } ?: "feito", Luluco.ZoneIdeal)
-                OccState.PULADO -> Badge("pulado", Luluco.Neutral)
+                OccState.PULADO -> Badge(if (o.log?.foiAdiada() == true) o.log.observacao!!.replaceFirst(ADIADA_PARA, "adiada p/") else "pulado", if (o.log?.foiAdiada() == true) Luluco.Pool else Luluco.Neutral)
                 OccState.ADIADO -> if (!due) Badge("adiado até ${fmtTime(o.effectiveDueAt)}", Luluco.Pool) else Badge("atrasada", Luluco.ZoneWarn)
                 OccState.PENDENTE -> if (due) Badge("atrasada", Luluco.ZoneWarn)
             }
@@ -353,8 +357,9 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
                         else -> vm.markDone(o)
                     }
                 }
-                // sem horario nao tem o que adiar: a tarefa ja vale para o dia todo
-                if (isToday && !o.semHorario) BigButton("Adiar 30 min", Modifier.weight(1.4f), color = Luluco.Solid) { vm.snooze(o) }
+                // adiar vale para toda atividade e para qualquer dia e hora: quem nao consegue fazer
+                // hoje joga para quando der, em vez de perder a vez ou deixar atrasada para sempre
+                BigButton("Adiar", Modifier.weight(0.9f).testTag("adiar_${o.routine.id}"), color = Luluco.Solid) { adiando = true }
                 BigButton("Pular", Modifier.weight(0.8f), color = Luluco.Solid) { vm.skip(o) }
             }
         }
@@ -454,11 +459,48 @@ private fun DoneDialog(vm: MainViewModel, o: Occurrence, close: () -> Unit) {
                 if (o.state == OccState.FEITO) {
                     DateTimeField("Feito em", quando) { quando = it }
                     Muted("Ajuste se você fez em outro horário.")
-                } else Muted(if (o.state == OccState.PULADO) "Marcada como pulada." else "Adiada.")
+                } else Muted(if (o.log?.foiAdiada() == true) o.log.observacao!! + ". Desfazer devolve para o dia original." else if (o.state == OccState.PULADO) "Marcada como pulada." else "Adiada.")
                 TextButton(onClick = { vm.undo(o); close() }) { Text(if (o.state == OccState.FEITO) "Desfazer (não fiz)" else "Desfazer", color = Luluco.CoralText) }
             }
         },
         confirmButton = { TextButton(onClick = { if (o.state == OccState.FEITO) vm.changeDoneTime(o, quando); close() }) { Text("Salvar") } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancelar") } },
+    )
+}
+
+/**
+ * Adiar para qualquer dia e hora. Atalhos para os casos comuns e, embaixo, a data livre. Tarefa sem
+ * horario escolhe so o dia.
+ */
+@Composable
+private fun AdiarDialog(vm: MainViewModel, o: Occurrence, now: Long, close: () -> Unit) {
+    val zone = vm.zone
+    val semHora = o.semHorario
+    // parte de agora (ou do horario dela, se ainda nao chegou): adiar e sempre para a frente
+    val base = maxOf(now, o.dueAt)
+    val amanha = Instant.ofEpochMilli(o.dueAt).atZone(zone).toLocalTime().let { h ->
+        diaDaAgenda(now, zone).plusDays(1).atTime(h).atZone(zone).toInstant().toEpochMilli()
+    }
+    var quando by remember { mutableLongStateOf(if (semHora) amanha else base + 60 * 60_000L) }
+    val atalhos = if (semHora) listOf("Amanhã" to amanha, "Em 2 dias" to amanha + 86_400_000L, "Em 1 semana" to amanha + 6 * 86_400_000L)
+    else listOf("30 min" to base + 30 * 60_000L, "1 hora" to base + 60 * 60_000L, "Amanhã" to amanha)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text("Adiar: ${o.routine.titulo}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    atalhos.forEach { (rotulo, ms) ->
+                        BigButton(rotulo, Modifier.weight(1f), color = if (quando == ms) Luluco.Pool else Luluco.Solid) { quando = ms }
+                    }
+                }
+                if (semHora) DateField("Ou no dia", quando.toLocalDate(zone).toString()) { iso ->
+                    iso?.let { d -> quando = java.time.LocalDate.parse(d).atTime(Instant.ofEpochMilli(o.dueAt).atZone(zone).toLocalTime()).atZone(zone).toInstant().toEpochMilli() }
+                } else DateTimeField("Ou em", quando) { quando = it }
+                Muted(if (quando <= now && !semHora) "Escolha um horário daqui para a frente." else "Ela sai de hoje e volta a aparecer e avisar na data escolhida.")
+            }
+        },
+        confirmButton = { TextButton(enabled = semHora || quando > now, onClick = { vm.postpone(o, quando); close() }) { Text("Adiar") } },
         dismissButton = { TextButton(onClick = close) { Text("Cancelar") } },
     )
 }

@@ -589,7 +589,7 @@ function desenharHoje() {
     corpo.appendChild(el('div', 'sub', partes.join(' · ')));
     // o estado sai do texto e vira pilula
     if (st === 'feito') corpo.appendChild(pilula(passado && o.log && o.log.feito_em ? `feito ${ddmm(new Date(o.log.feito_em).getTime())} ${hhmm(new Date(o.log.feito_em).getTime())}` : 'feito', ZONA.ideal));
-    else if (st === 'pulado') corpo.appendChild(pilula('pulado', '#8B95A3'));
+    else if (st === 'pulado') corpo.appendChild(foiAdiada(o.log) ? pilula(o.log.observacao.replace(ADIADA_PARA, 'adiada p/'), AREA.tpa) : pilula('pulado', '#8B95A3'));
     else if (passado) corpo.appendChild(pilula('não foi feito', ZONA.atencao));
     else if (futuro) corpo.appendChild(pilula('previsto', '#8B95A3'));
     else if (o.arrastada) corpo.appendChild(pilula(`atrasada desde ${ddmm(o.due)}`, ZONA.atencao));
@@ -599,11 +599,112 @@ function desenharHoje() {
     // Dia passado tambem tem botao: o caso comum e ter feito e esquecido de marcar. No futuro
     // nao, porque marcar como feito algo que ainda nao aconteceu e inventar registro.
     if (!resolvido && !futuro) {
+      const acoes = el('div', 'acoes-rotina');
       const b = el('button', 'mini', passado ? 'Fiz' : 'Feito');
       b.onclick = () => marcar(o, 'feito', passado);
-      item.appendChild(b);
+      acoes.appendChild(b);
+      // adiar para qualquer dia e hora (e pular, la dentro): quem nao vai fazer agora joga para
+      // quando der, em vez de deixar atrasada
+      const ad = el('button', 'mini ghost', 'Adiar');
+      ad.onclick = () => folhaAdiar(o);
+      acoes.appendChild(ad);
+      item.appendChild(acoes);
     }
     caixa.appendChild(item);
+  });
+}
+
+// ---------------------------------------------------------------- adiar
+
+const ADIADA_PARA = 'Adiada para';
+const ADIADA_DE = 'Adiada de';
+const foiAdiada = (log) => !!log && log.status === 'pulado' && String(log.observacao || '').startsWith(ADIADA_PARA);
+const dois = (n) => String(n).padStart(2, '0');
+
+/**
+ * O que gravar para adiar a ocorrencia `o` para `paraMs`. Mesma regra do tablet (domain/Routines.kt,
+ * `adiar`): rotina que anda por data (por intervalo ou de uma vez) muda de data; rotina de calendario
+ * fixo tem a vez original resolvida com "Adiada para ..." e ganha uma atividade de uma vez so na data
+ * escolhida, com o mesmo titulo, tipo e produto. Sem horario, so o dia muda.
+ */
+function planoDeAdiar(o, paraMs) {
+  const r = o.rotina;
+  const comHora = r.com_horario !== false;
+  const alvo = new Date(paraMs);
+  const [hh, mm] = String(r.horario || '20:00').split(':').map(Number);
+  const quando = comHora ? alvo : new Date(alvo.getFullYear(), alvo.getMonth(), alvo.getDate(), hh, mm);
+  const horario = comHora ? `${dois(alvo.getHours())}:${dois(alvo.getMinutes())}` : r.horario;
+  if (['a_cada_n_dias', 'a_cada_n_semanas', 'unica'].includes(r.recorrencia)) {
+    return { rotina: { proxima_em: quando.toISOString(), horario } };
+  }
+  const dm = (d) => `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`;
+  const texto = `${ADIADA_PARA} ${dm(alvo)}${comHora ? ` ${horario}` : ''}`;
+  return {
+    log: { routine_id: r.id, previsto_para: new Date(o.due).toISOString(), status: 'pulado', feito_em: null, observacao: texto },
+    nova: {
+      titulo: r.titulo, tipo: r.tipo, product_id: r.product_id || null, equipment_id: r.equipment_id || null, recorrencia: 'unica',
+      horario, com_horario: comHora, proxima_em: quando.toISOString(), ativa: true,
+      instrucao: [r.instrucao && r.instrucao.trim() ? r.instrucao : null, `${ADIADA_DE} ${dm(new Date(o.due))}.`].filter(Boolean).join('\n'),
+    },
+  };
+}
+
+function folhaAdiar(o) {
+  abrirFolha(`Adiar: ${o.rotina.titulo}`, (c) => {
+    const comHora = o.rotina.com_horario !== false;
+    const agora = Date.now();
+    const base = Math.max(agora, o.due);
+    const h = new Date(o.due);
+    const hoje = diaDaAgenda(agora);
+    const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1, h.getHours(), h.getMinutes()).getTime();
+    const atalhos = comHora ? [['30 min', base + 30 * 60000], ['1 hora', base + 60 * 60000], ['Amanhã', amanha]]
+      : [['Amanhã', amanha], ['Em 2 dias', amanha + DIA_MS], ['Em 1 semana', amanha + 6 * DIA_MS]];
+    let quando = comHora ? base + 60 * 60000 : amanha;
+    const ca = el('div', 'chips');
+    c.appendChild(ca);
+    const l = el('label', 'campo');
+    l.appendChild(el('span', 'campo-rot', comHora ? 'Ou escolha o dia e a hora' : 'Ou escolha o dia'));
+    const dt = document.createElement('input');
+    dt.type = comHora ? 'datetime-local' : 'date';
+    dt.id = 'adiar-quando';
+    l.appendChild(dt);
+    c.appendChild(l);
+    const paraCampo = (ms) => { const d = new Date(ms); const dia = `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`; return comHora ? `${dia}T${dois(d.getHours())}:${dois(d.getMinutes())}` : dia; };
+    const pinta = () => {
+      chips(ca, atalhos.map(([r, ms]) => [String(ms), r]), String(quando), (v) => { quando = Number(v); pinta(); });
+      dt.value = paraCampo(quando);
+    };
+    dt.onchange = () => {
+      if (!dt.value) return;
+      const d = comHora ? new Date(dt.value) : new Date(`${dt.value}T${dois(h.getHours())}:${dois(h.getMinutes())}`);
+      if (!isNaN(d)) { quando = d.getTime(); pinta(); }
+    };
+    pinta();
+    c.appendChild(el('div', 'sub', 'Ela sai de hoje e volta a aparecer e avisar na data escolhida.'));
+    const s = el('button', 'primary', 'Adiar');
+    s.id = 'adiar-confirmar';
+    s.onclick = async () => {
+      if (comHora && quando <= Date.now()) { toast('Escolha um horário daqui para a frente.', true); return; }
+      if (!comHora && diaDe(quando).getTime() < diaDaAgenda(Date.now()).getTime()) { toast('Escolha um dia de hoje em diante.', true); return; }
+      const p = planoDeAdiar(o, quando);
+      ocupado(true);
+      try {
+        if (p.rotina) await atualizar('routines', o.rotina.id, p.rotina);
+        else {
+          // ja existe registro aberto da vez (adiamento antigo de 30 min)? aproveita o mesmo
+          if (o.log && o.log.id && o.log.status === 'adiado') await atualizar('routine_logs', o.log.id, { status: 'pulado', feito_em: null, observacao: p.log.observacao });
+          else await inserir('routine_logs', p.log);
+          await inserir('routines', p.nova);
+        }
+        await recarregar();
+        fecharFolha();
+        toast('Adiada.');
+      } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
+    };
+    c.appendChild(s);
+    const pular = el('button', 'ghost texto', 'Pular esta vez (não vou fazer)');
+    pular.onclick = async () => { await marcar(o, 'pulado'); fecharFolha(); };
+    c.appendChild(pular);
   });
 }
 

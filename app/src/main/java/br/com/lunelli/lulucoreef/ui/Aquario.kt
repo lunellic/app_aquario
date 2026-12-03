@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.lunelli.lulucoreef.domain.numShort
+import br.com.lunelli.lulucoreef.domain.parseNum
 import br.com.lunelli.lulucoreef.data.HealthCase
 import br.com.lunelli.lulucoreef.data.Livestock
 import java.time.LocalDate
@@ -153,6 +155,7 @@ fun LivestockDetail(vm: MainViewModel, nav: Nav, id: String) {
                 Field("Quantidade", l.quantidade.toString())
                 Field("Local no aquário", l.localNoAquario)
                 Field("Adicionado em", fmtIsoDay(l.adicionadoEm))
+                l.valorPago?.let { Field("Valor pago", "R$ " + String.format(java.util.Locale("pt", "BR"), "%.2f", it)) }
                 Field("Origem", l.origem)
                 Field("Status", l.status + (l.removidoEm?.let { " em ${fmtIsoDay(it)}" } ?: ""))
                 Field("Observação", l.observacao)
@@ -207,6 +210,7 @@ fun LivestockForm(vm: MainViewModel, nav: Nav, id: String?, tipoInicial: String)
     var adicionado by remember { mutableStateOf(edit?.adicionadoEm ?: if (edit == null) LocalDate.now().toString() else null) }
     var origem by remember { mutableStateOf(edit?.origem.orEmpty()) }
     var obs by remember { mutableStateOf(edit?.observacao.orEmpty()) }
+    var valor by remember { mutableStateOf(edit?.valorPago?.let { numShort(it) }.orEmpty()) }
     var foto by remember { mutableStateOf(edit?.fotoPath) }
     var confirmDelete by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -226,6 +230,7 @@ fun LivestockForm(vm: MainViewModel, nav: Nav, id: String?, tipoInicial: String)
         TextInput("Local no aquário (opcional)", local) { local = it }
         TextInput("Origem (loja, amigo...)", origem) { origem = it }
         DateField("Adicionado em", adicionado) { adicionado = it }
+        NumInput("Valor pago, R$ (opcional)", valor) { valor = it }
         TextInput("Observação", obs, singleLine = false) { obs = it }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (foto != null) Photo(foto, Modifier.size(96.dp).clip(RoundedCornerShape(12.dp)), maxPx = 256)
@@ -239,6 +244,7 @@ fun LivestockForm(vm: MainViewModel, nav: Nav, id: String?, tipoInicial: String)
                     tipo = tipo, nomePopular = nome.trim(), nomeCientifico = cientifico.trim().ifBlank { null },
                     categoria = if (tipo == "coral") categoria else null, quantidade = q!!, localNoAquario = local.trim().ifBlank { null },
                     adicionadoEm = adicionado, origem = origem.trim().ifBlank { null }, observacao = obs.trim().ifBlank { null },
+                    valorPago = parseNum(valor)?.takeIf { it > 0 },
                     fotoPath = foto, revisar = false, // editar pelo Lucas confirma o item
                 )
                 vm.save(saved)

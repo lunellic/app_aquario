@@ -1,5 +1,6 @@
 package br.com.lunelli.lulucoreef.ui
 
+import br.com.lunelli.lulucoreef.domain.foiAdiada
 import br.com.lunelli.lulucoreef.data.FinanceEntry
 import br.com.lunelli.lulucoreef.data.ShoppingItem
 
@@ -279,6 +280,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun undo(o: Occurrence) {
         val l = o.log ?: return
         save(l.copy(deletedAt = ts()))
+        // desfazer um adiamento tambem tira a atividade que ele criou, se ainda nao foi resolvida
+        if (l.foiAdiada()) {
+            val resolvidas = logs.value.filter { it.deletedAt == null && (it.status == "feito" || it.status == "pulado") }.map { it.routineId }.toSet()
+            routines.value.filter {
+                it.deletedAt == null && it.recorrencia == "unica" && it.titulo == o.routine.titulo && it.id !in resolvidas &&
+                    it.instrucao?.contains(br.com.lunelli.lulucoreef.domain.ADIADA_DE) == true
+            }.maxByOrNull { it.createdAt }?.let { delete(it) }
+        }
         if (l.status == "feito" && o.routine.tipo == "dosagem") {
             dosings.value.firstOrNull { it.productId == o.routine.productId && it.dosadoEm == l.feitoEm && it.observacao == "Rotina: ${o.routine.titulo}" }?.let { delete(it) }
         }
@@ -301,7 +310,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         routines.value.filter { it.instrucao?.contains("[q:$caseId]") == true && (it.proximaEm ?: 0) > now }.forEach { delete(it) }
     }
 
-    fun snooze(o: Occurrence) = log(o, "adiado", null)
+    /** Adia para qualquer dia e hora (ver `adiar` em domain/Routines.kt). */
+    fun postpone(o: Occurrence, para: Long) {
+        val a = br.com.lunelli.lulucoreef.domain.adiar(o, para, zone)
+        a.rotina?.let { save(it) }
+        a.log?.let { save(it) }
+        a.nova?.let { save(it) }
+    }
     fun skip(o: Occurrence) = log(o, "pulado", null)
 
     // ---- nuvem: IA e avisos (Edge Functions) ----

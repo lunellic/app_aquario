@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import br.com.lunelli.lulucoreef.domain.foiAdiada
 import br.com.lunelli.lulucoreef.data.Product
 import br.com.lunelli.lulucoreef.data.Routine
 import br.com.lunelli.lulucoreef.data.RoutineLog
@@ -299,7 +300,7 @@ fun RoutineHistory(vm: MainViewModel, nav: Nav, id: String) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         ScreenHeader("Histórico: ${r?.titulo ?: "rotina"}", onBack = { nav.back() })
         val done = mine.count { it.status == "feito" }
-        val skipped = mine.count { it.status == "pulado" }
+        val skipped = mine.count { it.status == "pulado" && !it.foiAdiada() }
         Muted("$done feitas, $skipped puladas em ${mine.size} registros.")
         if (mine.isEmpty()) Muted("Nenhum registro ainda.")
         mine.take(120).forEach { l ->
@@ -307,7 +308,7 @@ fun RoutineHistory(vm: MainViewModel, nav: Nav, id: String) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Previsto: ${fmtDateTime(l.previstoPara)}", Modifier.weight(1f))
                     if (l.feitoEm != null) Muted("feito ${fmtDateTime(l.feitoEm)}  ")
-                    Badge(l.status, when (l.status) { "feito" -> Luluco.Ok; "adiado" -> Luluco.Pool; else -> MaterialTheme.colorScheme.outline })
+                    Badge(if (l.foiAdiada()) "adiada" else l.status, when { l.status == "feito" -> Luluco.Ok; l.status == "adiado" || l.foiAdiada() -> Luluco.Pool; else -> MaterialTheme.colorScheme.outline })
                 }
             }
         }

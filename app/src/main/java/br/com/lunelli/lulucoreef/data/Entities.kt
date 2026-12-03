@@ -38,6 +38,14 @@ data class TankConfig(
     val noiteFim: Int = 7,
     /** Pedido do iPhone para parar o que estiver tocando no tablet (o tablet para se tocou antes disso). */
     @Serializable(with = TsSerializer::class) val pararToqueEm: Long? = null,
+    /**
+     * Referencia do sal: KH, calcio e magnesio da agua nova a 1,025, medidos por ele numa amostra,
+     * e o dia do teste (yyyy-MM-dd). E o que a TPA leva para o aquario.
+     */
+    val salRefKh: Double? = null,
+    val salRefCa: Double? = null,
+    val salRefMg: Double? = null,
+    val salRefEm: String? = null,
     @Serializable(with = TsSerializer::class) val createdAt: Long = System.currentTimeMillis(),
     @Serializable(with = TsSerializer::class) override val updatedAt: Long = System.currentTimeMillis(),
     @Serializable(with = TsSerializer::class) override val deletedAt: Long? = null,
@@ -204,6 +212,8 @@ data class Livestock(
     val revisar: Boolean = false,
     val observacao: String? = null,
     val fotoPath: String? = null,
+    /** Quanto pagou (opcional). So registro no cadastro: nao lanca nada em Financas. */
+    val valorPago: Double? = null,
     @Serializable(with = TsSerializer::class) val createdAt: Long = System.currentTimeMillis(),
     @Serializable(with = TsSerializer::class) override val updatedAt: Long = System.currentTimeMillis(),
     @Serializable(with = TsSerializer::class) override val deletedAt: Long? = null,

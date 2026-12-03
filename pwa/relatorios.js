@@ -444,7 +444,7 @@ function montarRelatorio(nivel, dias, secoes, op) {
       if (nivel !== 'completo') return '';
       const meus = logs.filter((l) => l.routine_id === r.id);
       const f = meus.filter((l) => l.status === 'feito').length;
-      const pu = meus.filter((l) => l.status === 'pulado').length;
+      const pu = meus.filter((l) => l.status === 'pulado' && !foiAdiada(l)).length;
       return f || pu ? ` (${f} feita${f === 1 ? '' : 's'}${pu ? `, ${pu} pulada${pu === 1 ? '' : 's'}` : ''})` : '';
     };
     if (rotDose.length) {

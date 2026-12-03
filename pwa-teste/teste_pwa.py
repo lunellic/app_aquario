@@ -15,7 +15,7 @@ HOJE_LOCAL = dt.datetime.now()
 DOW = ((HOJE_LOCAL - dt.timedelta(hours=6)).weekday()) + 1
 
 db = Banco()
-db.semear('tank_config', [{'id': 't1', 'nome': 'Luluco Reef', 'volume_dosagem_l': 125, 'sal_atual': 'Blue Treasure Reef', 'ntfy_ativo': False}])
+db.semear('tank_config', [{'id': 't1', 'nome': 'Luluco Reef', 'volume_dosagem_l': 125, 'sal_atual': 'Blue Treasure Reef', 'ntfy_ativo': False, 'sal_ref_kh': 7.6, 'sal_ref_ca': 365, 'sal_ref_mg': 1260, 'sal_ref_em': '2026-12-03'}])
 db.semear('param_ranges', [
     {'id': 'f-kh', 'parametro': 'kh', 'ideal_min': 7.5, 'ideal_max': 9, 'alerta_min': 7, 'alerta_max': 10, 'unidade': 'dKH'},
     {'id': 'f-ca', 'parametro': 'ca', 'ideal_min': 400, 'ideal_max': 450, 'alerta_min': 380, 'alerta_max': 480, 'unidade': 'ppm'},
@@ -29,6 +29,7 @@ db.semear('water_tests', [{'id': f'wt{i}', 'medido_em': iso(d, 21), 'parametro':
 db.semear('products', [
     {'id': 'p1', 'nome': 'Magnesium', 'marca': 'Aquaforest', 'tipo': 'suplemento', 'dose_quantidade': 10, 'dose_base_litros': 100, 'dose_unidade': 'g', 'ativo': True},
     {'id': 'p2', 'nome': 'All-For-Reef', 'marca': 'Tropic Marin', 'tipo': 'suplemento', 'dose_quantidade': 1.5, 'dose_base_litros': 125, 'dose_unidade': 'ml', 'ativo': True},
+    {'id': 'p5', 'nome': 'Bacter Balls', 'tipo': 'suplemento', 'dose_unidade': 'ml', 'ativo': True},
     {'id': 'p4', 'nome': 'Reef Roids', 'tipo': 'alimento', 'dose_unidade': 'g', 'ativo': True},
     {'id': 'p3', 'nome': 'Produto antigo', 'tipo': 'suplemento', 'dose_unidade': 'ml', 'ativo': False}])
 db.semear('routines', [
@@ -36,6 +37,10 @@ db.semear('routines', [
     {'id': 'r-tpa', 'titulo': 'TPA', 'tipo': 'tpa', 'recorrencia': 'dias_da_semana', 'dias_semana': [DOW], 'horario': '19:00:00', 'com_horario': False, 'ativa': True, 'instrucao': '10 a 12 L'},
     {'id': 'r-carv', 'titulo': 'Troca do carvão ativado', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_semanas', 'intervalo_n': 4, 'proxima_em': iso(-20, 22), 'horario': '19:00:00', 'com_horario': False, 'ativa': True},
     {'id': 'r-off', 'titulo': 'Rotina desligada', 'tipo': 'outro', 'recorrencia': 'diaria', 'horario': '20:00:00', 'ativa': False}])
+db.semear('routines', [
+    {'id': 'r-roids', 'titulo': 'Reef Roids da noite', 'tipo': 'dosagem', 'product_id': 'p4', 'recorrencia': 'dias_da_semana', 'dias_semana': [DOW], 'horario': '23:50:00', 'com_horario': True, 'ativa': True, 'instrucao': 'uma pitada'},
+    {'id': 'r-vidro', 'titulo': 'Limpar o vidro', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_dias', 'intervalo_n': 3, 'proxima_em': iso(0, 9), 'horario': '19:00:00', 'com_horario': False, 'ativa': True},
+    {'id': 'r-alim', 'titulo': 'Alimentar os peixes', 'tipo': 'outro', 'recorrencia': 'diaria', 'horario': '12:00:00', 'com_horario': False, 'ativa': True}])
 db.semear('routine_logs', [
     {'id': 'lg1', 'routine_id': 'r-carv', 'previsto_para': iso(8, 22), 'status': 'feito', 'feito_em': iso(8, 23)},
     {'id': 'lg2', 'routine_id': 'r-carv', 'previsto_para': iso(36, 22), 'status': 'pulado'},
@@ -171,7 +176,7 @@ with sync_playwright() as p:
 
     sec('Registrar: dose')
     pg.click('#r-abas .seg-item:has-text("Dose")'); W(250)
-    ok(pg.locator('#dose-produto option').count() == 3, 'lista de produtos da dose deveria ter so os 3 ativos')
+    ok(pg.locator('#dose-produto option').count() == 4, 'lista de produtos da dose deveria ter so os 4 ativos')
     pg.select_option('#dose-produto', 'p1'); W(100)
     ok('12,5' in (pg.get_attribute('#dose-qtd', 'placeholder') or ''), 'dose padrao do Magnesium para 125 L deveria ser 12,5: ' + str(pg.get_attribute('#dose-qtd', 'placeholder')))
     n0 = len(db.vivos('dosings'))
@@ -245,6 +250,77 @@ with sync_playwright() as p:
     it.locator('button').first.click(); W(800)
     ok(len(db.vivos('routine_logs')) == antes_l + 1, 'marcar feito nao gravou o registro da rotina')
     ok(len(db.vivos('dosings')) == antes_d + 1, 'marcar dosagem feita nao gravou a dose')
+
+    sec('Adiar para qualquer dia e hora, e pular')
+    aba('painel')
+    def linha_hoje(nome): return pg.locator('#hoje .item', has_text=nome).first
+    nr = len(db.vivos('routines')); nl2 = len(db.vivos('routine_logs'))
+    ok(linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').count() == 1, 'rotina de hoje sem o botao Adiar')
+    linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').click(); W()
+    ok('Adiar: Reef Roids da noite' in pg.inner_text('#folha-titulo'), 'folha de adiar nao abriu')
+    ok(pg.locator('#folha .chip').all_inner_texts() == ['30 min', '1 hora', 'Amanhã'], 'atalhos de adiar errados: %r' % pg.locator('#folha .chip').all_inner_texts())
+    alvo = (HOJE_LOCAL - dt.timedelta(hours=6)).replace(hour=8, minute=15, second=0, microsecond=0) + dt.timedelta(days=3)
+    pg.fill('#adiar-quando', alvo.strftime('%Y-%m-%dT%H:%M')); pg.dispatch_event('#adiar-quando', 'change'); W(150)
+    foto('adiar')
+    pg.click('#adiar-confirmar'); W(900)
+    lg = db.vivos('routine_logs')[nl2:]; rn = db.vivos('routines')[nr:]
+    esp = 'Adiada para ' + alvo.strftime('%d/%m %H:%M')
+    ok(len(lg) == 1 and lg[0]['routine_id'] == 'r-roids' and lg[0]['status'] == 'pulado' and lg[0]['observacao'] == esp, 'registro do adiamento errado: %r' % lg)
+    def local(isoz): return dt.datetime.fromisoformat(isoz.replace('Z', '+00:00')).astimezone(dt.timezone(dt.timedelta(hours=-3))).strftime('%Y-%m-%d %H:%M')
+    ok(len(rn) == 1 and rn[0]['titulo'] == 'Reef Roids da noite' and rn[0]['recorrencia'] == 'unica' and rn[0]['tipo'] == 'dosagem' and rn[0]['product_id'] == 'p4'
+       and rn[0]['horario'] == '08:15' and rn[0]['com_horario'] is True and local(rn[0]['proxima_em']) == alvo.strftime('%Y-%m-%d %H:%M'), 'atividade adiada errada: %r' % rn)
+    ok(rn and rn[0]['instrucao'].startswith('uma pitada\nAdiada de '), 'instrucao da adiada errada: %r' % (rn and rn[0]['instrucao']))
+    ok('adiada p/ ' + alvo.strftime('%d/%m %H:%M') in linha_hoje('Reef Roids da noite').inner_text() and linha_hoje('Reef Roids da noite').locator('button').count() == 0, 'vez original deveria ficar resolvida como adiada: ' + linha_hoje('Reef Roids da noite').inner_text())
+    ok(pg.locator('#hoje .item', has_text='Reef Roids da noite').count() == 1, 'a adiada nao pode aparecer hoje de novo')
+    # rotina por intervalo, sem horario: so muda a data, sem registro e sem atividade nova
+    nr = len(db.vivos('routines')); nl2 = len(db.vivos('routine_logs'))
+    linha_hoje('Limpar o vidro').locator('button:has-text("Adiar")').click(); W()
+    ok(pg.locator('#folha .chip').all_inner_texts() == ['Amanhã', 'Em 2 dias', 'Em 1 semana'] and pg.get_attribute('#adiar-quando', 'type') == 'date', 'adiar de tarefa sem horario deveria escolher so o dia')
+    pg.click('#folha .chip:has-text("Em 2 dias")'); pg.click('#adiar-confirmar'); W(900)
+    vd = [r for r in db.t['routines'] if r['id'] == 'r-vidro'][0]
+    dia2 = ((HOJE_LOCAL - dt.timedelta(hours=6)) + dt.timedelta(days=2)).strftime('%Y-%m-%d')
+    ok(local(vd['proxima_em']) == dia2 + ' 19:00' and vd['horario'] == '19:00:00' and len(db.vivos('routines')) == nr and len(db.vivos('routine_logs')) == nl2, 'adiar rotina por intervalo errado: %r' % vd['proxima_em'])
+    ok(pg.locator('#hoje .item', has_text='Limpar o vidro').count() == 0, 'rotina por intervalo adiada continua em hoje')
+    # pular fica dentro da folha de adiar
+    linha_hoje('Alimentar os peixes').locator('button:has-text("Adiar")').click(); W()
+    pg.click('#folha-conteudo button:has-text("Pular esta vez")'); W(900)
+    pl = [l for l in db.vivos('routine_logs') if l['routine_id'] == 'r-alim']
+    ok(len(pl) == 1 and pl[0]['status'] == 'pulado' and not pl[0].get('observacao') and not folha_aberta(), 'pular pela folha errado: %r' % pl)
+    ok('pulado' in linha_hoje('Alimentar os peixes').inner_text(), 'pulada nao aparece como pulada')
+    # no historico da rotina a adiada nao conta como pulada
+    mais('Rotinas')
+    pg.click('#mais .corpo:has-text("Reef Roids da noite") >> nth=0'); W()
+    pg.click('#folha-conteudo button:has-text("Histórico desta rotina")'); W(600)
+    t = pg.inner_text('#folha-conteudo')
+    ok('0 feitas, 0 puladas em 1 registro' in t and 'adiada' in t.lower(), 'historico deveria mostrar adiada, nao pulada: ' + t[:120]); fechar()
+
+    sec('Registrar: animal com valor pago')
+    aba('registrar'); pg.click('#r-abas .seg-item:has-text("Animal")'); W(300)
+    R = '#registrar'
+    campo('Nome popular', R).fill('Duncan'); campo('Quantidade', R).fill('3'); campo('Valor pago', R).fill('180,50')
+    pg.evaluate('recarregar()'); W(600)
+    ok(campo('Nome popular', R).input_value() == 'Duncan' and campo('Valor pago', R).input_value() == '180,50', 'recarregar apagou o animal que estava sendo digitado')
+    pg.check(f'{R} label.linha-chave:has-text("Finanças") input')
+    nf = len(db.vivos('finance_entries'))
+    pg.click('#salvar-habitante-novo'); W(900)
+    du = [h for h in db.vivos('livestock') if h['nome_popular'] == 'Duncan']
+    ok(len(du) == 1 and du[0]['valor_pago'] == 180.5 and du[0]['quantidade'] == 3 and du[0]['tipo'] == 'coral' and du[0]['categoria'] == 'LPS', 'animal novo errado: %r %s' % (du, toast()))
+    ok(folha_aberta() and pg.input_value('#folha-conteudo input[placeholder="Descrição"]') == 'Duncan' and pg.input_value('#folha-conteudo input[placeholder="Valor"]') in ('180.5', '180,5'), 'gasto em Financas nao abriu preenchido')
+    pg.click('#folha-conteudo button.primary'); W(900)
+    g = db.vivos('finance_entries')[nf:]
+    ok(len(g) == 1 and g[0]['valor'] == 180.5 and g[0]['tipo'] == 'despesa' and g[0]['categoria'] == 'corais_peixes' and g[0]['descricao'] == 'Duncan', 'gasto do animal errado: %r' % g)
+    ok(campo('Nome popular', R).input_value() == '', 'formulario de animal nao limpou')
+    ok(pg.locator(f'{R} .lista .item', has_text='Duncan').count() == 1, 'animal novo nao aparece na lista de mudancas')
+    pg.fill('#busca-animal', 'torch'); W(200)
+    ok(pg.locator(f'{R} .lista .item').count() == 1, 'busca de animal nao filtrou')
+    pg.click(f'{R} .lista .item'); W()
+    ok('Torch' in pg.inner_text('#folha-titulo') and 'Morreu' in pg.inner_text('#folha-conteudo'), 'tocar no animal nao abriu a ficha com as mudancas')
+    campo('Valor pago').fill('250'); pg.click('#salvar-habitante'); W(900)
+    ok([h for h in db.t['livestock'] if h['id'] == 'l1'][0]['valor_pago'] == 250, 'valor pago na edicao nao gravou')
+    ok(pg.input_value('#busca-animal') == 'torch', 'a busca sumiu depois de salvar')
+    pg.click(f'{R} .lista .item'); W()
+    ok(campo('Valor pago').input_value() == '250', 'valor pago nao voltou na ficha'); fechar()
+    foto('registrar_animal', True)
 
     sec('Saude: caso, entradas, fechar, reabrir, apagar')
     mais('Saúde')
@@ -343,7 +419,16 @@ with sync_playwright() as p:
     mais('Calculadoras')
     t = pg.inner_text('#mais')
     ok(all(x in t.lower() for x in ('mistura de sal', 'referência do sal', 'correção de kh', 'all-for-reef: quanto sobe')), 'calculadoras faltando')
-    ok('KH 8,01' in t and 'Cálcio 416' in t and 'Magnésio 1248' in t, 'referencia do sal a 1,026 errada')
+    ok('KH 7,90' in t and 'Cálcio 380' in t and 'Magnésio 1310' in t and '03/12' in t, 'referencia do sal a 1,026 errada')
+    pg.click('#editar-sal-ref'); W()
+    ok(campo('Cálcio (ppm)').input_value() == '365' and campo('KH (dKH)').input_value() == '7,60', 'folha da referencia do sal nao trouxe os valores')
+    campo('Cálcio (ppm)').fill('400'); campo('Testado em').fill('2026-12-10'); pg.click('#folha-conteudo button.primary'); W(900)
+    tq = db.t['tank_config'][0]
+    ok(tq['sal_ref_ca'] == 400 and tq['sal_ref_kh'] == 7.6 and tq['sal_ref_mg'] == 1260 and tq['sal_ref_em'] == '2026-12-10', 'referencia do sal nao gravou: %r' % {k: v for k, v in tq.items() if k.startswith('sal_ref')})
+    t = pg.inner_text('#mais')
+    ok('Cálcio 416' in t and '10/12' in t, 'referencia nova nao apareceu nas calculadoras')
+    nt = len(db.vivos('water_tests'))
+    ok(len(db.vivos('water_tests')) == nt, '')
     S = '#mais'
     # Mg: o ultimo confiavel virou calcio na correcao acima, entao sobra o 1200
     ok(campo('Valor atual', S).input_value() == '1200', 'correcao nao trouxe o ultimo Mg: ' + campo('Valor atual', S).input_value())
@@ -367,11 +452,13 @@ with sync_playwright() as p:
     campo('Volume de dosagem').fill('130'); pg.click('#folha-conteudo button.primary'); W(800)
     ok(db.t['tank_config'][0]['volume_dosagem_l'] == 130 and db.t['tank_config'][0]['nome'] == 'Luluco Reef', 'volume nao gravou')
     ok('130 L' in pg.inner_text('#mais'), 'tela de ajustes nao mostra o volume novo')
-    pg.click('#mais .lista .item:has-text("KH")'); W()
+    ok('a 1,025: KH 7,60 · Cálcio 400 · Magnésio 1260' in pg.inner_text('#mais'), 'ajustes sem a referencia do sal')
+    pg.click('#mais .lista .item:has-text("Referência do sal")'); W(); ok('Referência do sal' in pg.inner_text('#folha-titulo'), 'referencia do sal nao abre por Ajustes'); fechar()
+    pg.click('#mais .lista .item:has(.titulo:text-is("KH"))'); W()
     campo('Ideal, mínimo').fill('7,8'); pg.click('#folha-conteudo button.primary'); W(800)
     fk = [r for r in db.t['param_ranges'] if r['id'] == 'f-kh'][0]
     ok(fk['ideal_min'] == 7.8 and fk['ideal_max'] == 9 and fk['alerta_min'] == 7, 'faixa do KH nao gravou: %r' % fk)
-    pg.click('#mais .lista .item:has-text("KH")'); W()
+    pg.click('#mais .lista .item:has(.titulo:text-is("KH"))'); W()
     campo('Ideal, mínimo').fill('12'); pg.click('#folha-conteudo button.primary'); W(300)
     ok('ordem' in toast() and fk['ideal_min'] == 7.8, 'faixa fora de ordem passou'); fechar()
     pg.click('#mais .lista .item:has-text("Salinidade")'); W()
@@ -405,10 +492,10 @@ with sync_playwright() as p:
     ok('*Parâmetros*' in r and 'KH: *7,85 dKH* ✅ · ↓ 0,55 desde 01/12'.split(' desde')[0] in r and 'Última TPA' in r and 'O que foi feito' not in r, 'resumido errado:\n' + r)
     m = textos[('Médio', '7 dias')]
     ok('_Últimos 7 dias_' in m and '*O que foi feito* (7 dias)' in m and '*Produtos em uso*' in m and 'All-For-Reef: 1,56 ml, todo dia' in m and '2 TPAs, 27 L' in m, 'medio errado:\n' + m)
-    ok('Entrou: 2× Palhaço' in m and 'Saiu: Hammer (vendido)' in m, 'medio sem entrada e saida de habitantes:\n' + m)
+    ok('Entrou: ' in m and '2× Palhaço' in m and '3× Duncan' in m and 'Saiu: Hammer (vendido)' in m, 'medio sem entrada e saida de habitantes:\n' + m)
     c = textos[('Completo', '30 dias')]
     ok(all(x in c for x in ('*Dia a dia*', '*Rotinas ligadas*', '*Habitantes*', '*Notas e saúde*', 'faixa ideal', 'medições:', 'leituras duvidosas')), 'completo sem alguma secao')
-    ok('Troca do carvão ativado: a cada 4 semanas (1 feita)' in c and 'TPA de 15 L' in c and '_LPS_ (7)' in c and '• 6× Torch' in c, 'completo com detalhe errado')
+    ok('Troca do carvão ativado: a cada 4 semanas (1 feita)' in c and 'TPA de 15 L' in c and '_LPS_ (10)' in c and '• 6× Torch' in c, 'completo com detalhe errado')
     pg.click('#mais .seg-item:has-text("Resumido")'); W(150); pg.click('#mais .seg-item:has-text("7 dias")'); W(150)
     pg.click('#mais .chip:has-text("Habitantes")'); W(200)
     ok('*Habitantes*' in pg.inner_text('#rel-previa') or 'Habitantes' in pg.inner_text('#rel-previa'), 'ligar secao nao entrou na previa')
@@ -442,7 +529,7 @@ with sync_playwright() as p:
     ok('*Produtos em uso*' in t and 'avulso' not in t and 'KH Plus' not in t and 'O que usei' not in t, 'produtos em uso nao deveria trazer avulso nem consumo:\n' + t)
     pg.click('#mais .seg-item:has-text("Todos os cadastrados")'); W(200)
     t = pg.evaluate('rTexto')
-    ok('*Produtos*' in t and '_Sem rotina (uso avulso ou parado)_' in t and '• Reef Roids' in t and 'Produto antigo' not in t, 'todos os produtos errado:\n' + t)
+    ok('*Produtos*' in t and '_Sem rotina (uso avulso ou parado)_' in t and '• Bacter Balls' in t and 'Produto antigo' not in t, 'todos os produtos errado:\n' + t)
     pg.click('#rel-uso'); W(200)
     t = pg.evaluate('rTexto')
     ok('*O que usei* (7 dias)' in t and 'All-For-Reef: 3×, 5 ml no total' in t and 'Magnesium: 1×, 12,5 g no total' in t, 'quanto usei errado:\n' + t)

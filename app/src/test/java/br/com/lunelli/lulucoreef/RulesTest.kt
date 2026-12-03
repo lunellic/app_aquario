@@ -14,6 +14,7 @@ import br.com.lunelli.lulucoreef.domain.Occurrence
 import br.com.lunelli.lulucoreef.domain.Status
 import br.com.lunelli.lulucoreef.domain.compliance
 import br.com.lunelli.lulucoreef.domain.doseFor
+import br.com.lunelli.lulucoreef.domain.foiAdiada
 import br.com.lunelli.lulucoreef.domain.formatDose
 import br.com.lunelli.lulucoreef.domain.khSwing
 import br.com.lunelli.lulucoreef.domain.nextAnchor
@@ -691,5 +692,68 @@ class TestKitsTest {
         assertEquals(6, k.gotasAMg(500.0))
         assertEquals(7, k.gotasAMg(540.0))
         assertEquals(4, k.gotasAMg(300.0))
+    }
+}
+
+class AdiarTest {
+    private val zone = java.time.ZoneId.of("America/Sao_Paulo")
+    private fun em(dia: String, hora: String) = java.time.LocalDate.parse(dia).atTime(java.time.LocalTime.parse(hora)).atZone(zone).toInstant().toEpochMilli()
+    private fun ocorrencias(rs: List<Routine>, ls: List<RoutineLog>, dia: String, agora: Long) =
+        occurrencesOn(rs, ls, java.time.LocalDate.parse(dia), zone, agora)
+
+    @Test fun dosagemPorDiaDaSemanaViraAtividadeNaDataEscolhidaENaoFicaAtrasada() {
+        // quinta 03/12/2026: magnesio de seg e qui as 20h, adiado para sabado 05/12 as 10h
+        val mg = Routine("Magnesium", tipo = "dosagem", productId = "p1", recorrencia = "dias_da_semana", diasSemana = listOf(1, 4), horario = "20:00", instrucao = "36 g")
+        val agora = em("2026-12-03", "21:00")
+        val o = ocorrencias(listOf(mg), emptyList(), "2026-12-03", agora).single()
+        val a = br.com.lunelli.lulucoreef.domain.adiar(o, em("2026-12-05", "10:00"), zone)
+        assertEquals(null, a.rotina)
+        assertEquals("pulado", a.log!!.status)
+        assertEquals("Adiada para 05/12 10:00", a.log!!.observacao)
+        assertTrue(a.log!!.foiAdiada())
+        val n = a.nova!!
+        assertEquals(listOf("unica", "dosagem", "p1", "10:00"), listOf(n.recorrencia, n.tipo, n.productId, n.horario))
+        assertEquals(em("2026-12-05", "10:00"), n.proximaEm)
+        assertEquals("36 g\nAdiada de 03/12.", n.instrucao)
+        val rs = listOf(mg, n); val ls = listOf(a.log!!)
+        // hoje a original esta resolvida; a nova nao aparece antes da data
+        assertEquals(listOf(false), ocorrencias(rs, ls, "2026-12-03", agora).map { it.open })
+        assertTrue(ocorrencias(rs, ls, "2026-12-04", em("2026-12-04", "12:00")).isEmpty())
+        // no sabado aparece a adiada, aberta, com o produto (feito gera a dose como qualquer dosagem)
+        val sab = ocorrencias(rs, ls, "2026-12-05", em("2026-12-05", "09:00")).single()
+        assertEquals(listOf<Any?>("Magnesium", true, "p1", em("2026-12-05", "10:00")), listOf(sab.routine.titulo, sab.open, sab.routine.productId, sab.dueAt))
+        // e a rotina normal segue: segunda 07/12 tem a dose de sempre
+        assertEquals(listOf("dias_da_semana"), ocorrencias(rs, ls, "2026-12-07", em("2026-12-07", "09:00")).filter { it.open && it.routine.id == mg.id }.map { it.routine.recorrencia })
+    }
+
+    @Test fun rotinaPorIntervaloEDeUmaVezSoMudamDeData() {
+        val carvao = Routine("Carvão", tipo = "manutencao", recorrencia = "a_cada_n_semanas", intervaloN = 4, horario = "19:00", proximaEm = em("2026-12-03", "19:00"), comHorario = false)
+        val agora = em("2026-12-03", "21:00")
+        val o = ocorrencias(listOf(carvao), emptyList(), "2026-12-03", agora).single()
+        val a = br.com.lunelli.lulucoreef.domain.adiar(o, em("2026-12-06", "08:15"), zone)
+        assertEquals(null, a.log); assertEquals(null, a.nova)
+        // sem horario: muda so o dia, a hora interna da rotina continua
+        assertEquals(listOf<Any?>(em("2026-12-06", "19:00"), "19:00", false), listOf(a.rotina!!.proximaEm, a.rotina!!.horario, a.rotina!!.comHorario))
+        assertTrue(ocorrencias(listOf(a.rotina!!), emptyList(), "2026-12-04", em("2026-12-04", "12:00")).isEmpty())
+        assertEquals(1, ocorrencias(listOf(a.rotina!!), emptyList(), "2026-12-06", em("2026-12-06", "12:00")).size)
+
+        val unica = Routine("Refazer o teste de cálcio", recorrencia = "unica", horario = "19:00", proximaEm = em("2026-12-10", "19:00"))
+        val ou = ocorrencias(listOf(unica), emptyList(), "2026-12-10", em("2026-12-10", "20:00")).single()
+        val au = br.com.lunelli.lulucoreef.domain.adiar(ou, em("2026-12-11", "21:30"), zone)
+        assertEquals(listOf<Any?>(em("2026-12-11", "21:30"), "21:30"), listOf(au.rotina!!.proximaEm, au.rotina!!.horario))
+    }
+
+    @Test fun tpaArrastadaAdiadaParaDeCobrar() {
+        // TPA de quarta nao feita, vista na sexta (arrastada) e adiada para domingo
+        val tpa = Routine("TPA", tipo = "tpa", recorrencia = "dias_da_semana", diasSemana = listOf(3), horario = "19:00", comHorario = false)
+        val sexta = em("2026-12-04", "12:00")
+        val o = ocorrencias(listOf(tpa), emptyList(), "2026-12-04", sexta).single()
+        assertEquals(em("2026-12-02", "19:00"), o.dueAt)
+        val a = br.com.lunelli.lulucoreef.domain.adiar(o, em("2026-12-06", "00:30"), zone)
+        assertEquals("Adiada para 06/12", a.log!!.observacao)
+        val rs = listOf(tpa, a.nova!!); val ls = listOf(a.log!!)
+        assertTrue(ocorrencias(rs, ls, "2026-12-04", sexta).none { it.open })
+        assertTrue(ocorrencias(rs, ls, "2026-12-05", em("2026-12-05", "12:00")).none { it.open })
+        assertEquals(listOf("TPA"), ocorrencias(rs, ls, "2026-12-06", em("2026-12-06", "12:00")).filter { it.open }.map { it.routine.titulo })
     }
 }

@@ -228,7 +228,7 @@ async function folhaHistoricoRotina(r) {
   ocupado(false);
   abrirFolha(`Histórico: ${r.titulo}`, (c) => {
     const f = logs.filter((l) => l.status === 'feito').length;
-    const p = logs.filter((l) => l.status === 'pulado').length;
+    const p = logs.filter((l) => l.status === 'pulado' && !foiAdiada(l)).length;
     c.appendChild(el('div', 'sub', `${f} feita${f === 1 ? '' : 's'}, ${p} pulada${p === 1 ? '' : 's'} em ${logs.length} registro${logs.length === 1 ? '' : 's'}.`));
     if (!logs.length) c.appendChild(el('div', 'vazio', 'Nenhum registro ainda.'));
     const rot = { feito: 'feita', pulado: 'pulada', adiado: 'adiada' };
@@ -238,7 +238,7 @@ async function folhaHistoricoRotina(r) {
       const prev = new Date(l.previsto_para).getTime();
       lin.appendChild(el('span', 'medicao-data', `${rotDia(prev)}${r.com_horario === false ? '' : ` ${hhmm(prev)}`}`));
       lin.appendChild(el('span', 'medicao-valor fino', l.feito_em ? `feita ${rotDia(new Date(l.feito_em).getTime())} ${hhmm(new Date(l.feito_em).getTime())}` : ''));
-      lin.appendChild(pilula(rot[l.status] || l.status, cor[l.status] || '#8B95A3'));
+      lin.appendChild(foiAdiada(l) ? pilula('adiada', AREA.tpa) : pilula(rot[l.status] || l.status, cor[l.status] || '#8B95A3'));
       c.appendChild(lin);
     });
     const volta = el('button', null, 'Voltar para a rotina');

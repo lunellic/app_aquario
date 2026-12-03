@@ -656,3 +656,10 @@ label.passo-coral input { flex: none; margin-top: 2px; }
 /* relatorio no formato do WhatsApp */
 .bolha-zap { white-space: pre-wrap; background: #0B3B2E; color: #E9F5EF; border-radius: 4px 16px 16px 16px; padding: 12px 14px; font-size: 14px; line-height: 1.45; word-break: break-word; -webkit-user-select: text; user-select: text; }
 .bolha-zap b { font-weight: 700; }
+
+/* rotina de hoje: Feito em cima, Adiar embaixo */
+.acoes-rotina { display: flex; flex-direction: column; gap: 6px; flex: none; align-items: stretch; }
+.acoes-rotina .mini.ghost { background: none; border: 1px solid rgba(255,255,255,0.14); color: var(--suave); }
+#busca-animal { width: 100%; margin: 8px 0; }
+/* botao de texto (apagar, pular): .ghost sozinho e o estilo dos botoes de icone, com letra de 22px */
+button.ghost.texto, button.ghost.perigo:not(.mini) { font-size: 15px; padding: 12px; width: 100%; }

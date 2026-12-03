@@ -58,6 +58,46 @@ fun Routine.isInterval() = recorrencia == "a_cada_n_dias" || recorrencia == "a_c
 /** Atividade de uma vez so, com data marcada (como um compromisso de calendario). */
 fun Routine.isOnce() = recorrencia == "unica"
 
+/** Comeco da observacao do registro de uma ocorrencia que foi adiada para outro dia ou hora. */
+const val ADIADA_PARA = "Adiada para"
+/** Marca, na instrucao, da atividade de uma vez criada por um adiamento. */
+const val ADIADA_DE = "Adiada de"
+
+/** O que gravar para adiar uma ocorrencia: a rotina mexida, o registro da vez original e a atividade nova. */
+data class Adiamento(val rotina: Routine? = null, val log: RoutineLog? = null, val nova: Routine? = null)
+
+/**
+ * Adiar uma ocorrencia para qualquer dia e hora.
+ *
+ * Rotina que ja anda por data (por intervalo ou de uma vez so): a data dela muda para `para`, e as
+ * proximas seguem dali. Rotina de calendario fixo (diaria ou por dias da semana): a vez original
+ * fica resolvida, com a observacao "Adiada para ...", e nasce uma atividade de uma vez so na data
+ * escolhida, com o mesmo titulo, tipo e produto. Assim a vez adiada nao fica cobrando como atrasada
+ * e a nova aparece, avisa e registra a dose como qualquer outra, sem regra especial em lugar nenhum.
+ * Tarefa sem horario continua sem horario: so o dia muda.
+ */
+fun adiar(o: Occurrence, para: Long, zone: ZoneId): Adiamento {
+    val r = o.routine
+    val alvo = Instant.ofEpochMilli(para).atZone(zone)
+    // sem horario, vale o dia escolhido na hora interna da rotina (que so compoe a chave)
+    val quando = if (r.comHorario) para else at(alvo.toLocalDate(), r.time(), zone)
+    val horario = if (r.comHorario) "%02d:%02d".format(alvo.hour, alvo.minute) else r.horario
+    if (r.isAnchored()) return Adiamento(rotina = r.copy(proximaEm = quando, horario = horario))
+    val fmt = java.time.format.DateTimeFormatter.ofPattern(if (r.comHorario) "dd/MM HH:mm" else "dd/MM")
+    val de = Instant.ofEpochMilli(o.dueAt).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"))
+    val log = (o.log ?: RoutineLog(routineId = r.id, previstoPara = o.dueAt, status = "pulado"))
+        .copy(status = "pulado", feitoEm = null, observacao = "$ADIADA_PARA ${alvo.format(fmt)}")
+    val nova = Routine(
+        titulo = r.titulo, tipo = r.tipo, productId = r.productId, equipmentId = r.equipmentId, recorrencia = "unica",
+        horario = horario, proximaEm = quando, comHorario = r.comHorario,
+        instrucao = listOfNotNull(r.instrucao?.takeIf { it.isNotBlank() }, "$ADIADA_DE $de.").joinToString("\n"),
+    )
+    return Adiamento(log = log, nova = nova)
+}
+
+/** O registro e de uma vez que foi adiada (e nao pulada de verdade)? */
+fun RoutineLog.foiAdiada() = status == "pulado" && observacao?.startsWith(ADIADA_PARA) == true
+
 /** Usa proximaEm como data: rotinas por intervalo e atividades de uma vez. */
 fun Routine.isAnchored() = isInterval() || isOnce()
 fun Routine.intervalDays(): Long = (intervaloN ?: 1).toLong() * (if (recorrencia == "a_cada_n_semanas") 7 else 1)

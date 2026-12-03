@@ -138,43 +138,74 @@ function desenharAquario(caixa) {
   });
 }
 
+/**
+ * Formulario do habitante, usado na folha (novo ou edicao) e dentro da aba Registrar.
+ * `aoSalvar` roda depois de gravar e recarregar.
+ */
+function formHabitante(c, h, aoSalvar) {
+  let tipo = h ? h.tipo : 'coral';
+  let categoria = h ? h.categoria : 'LPS';
+  const linhaTipo = el('div', 'chips');
+  const linhaCat = el('div', 'chips');
+  c.appendChild(linhaTipo);
+  c.appendChild(linhaCat);
+  const redesenhar = () => {
+    chips(linhaTipo, TIPOS_HAB, tipo, (v) => { tipo = v; redesenhar(); });
+    linhaCat.style.display = tipo === 'coral' ? '' : 'none';
+    chips(linhaCat, CATEGORIAS, categoria, (v) => { categoria = v; redesenhar(); });
+  };
+  redesenhar();
+
+  const nome = campo(c, 'Nome popular', h && h.nome_popular, 'text', 'ex.: Torch verde');
+  const qtd = campo(c, 'Quantidade', h ? h.quantidade : 1, 'numero');
+  const valor = campo(c, 'Valor pago, R$ (opcional)', h && h.valor_pago != null ? String(h.valor_pago).replace('.', ',') : '', 'numero', 'ex.: 150');
+  const data = campo(c, 'Entrou no aquário em', h ? h.adicionado_em : hojeIso(), 'date');
+  const origem = campo(c, 'Origem (opcional)', h && h.origem, 'text', 'loja, amigo, frag...');
+  const cient = campo(c, 'Nome científico (opcional)', h && h.nome_cientifico, 'text', 'ex.: Euphyllia glabrescens');
+  const local = campo(c, 'Local no aquário (opcional)', h && h.local_no_aquario, 'text', 'ex.: rocha da esquerda, meia altura');
+  const obs = campo(c, 'Observação (opcional)', h && h.observacao, 'text');
+  // so no cadastro novo: o valor pago fica no habitante; o gasto em Financas e outro registro, e
+  // quem ja lancou a compra la nao pode ganhar um segundo gasto sem querer
+  let lancar = null;
+  if (!h) {
+    const lb = el('label', 'linha-chave');
+    lancar = document.createElement('input');
+    lancar.type = 'checkbox';
+    lb.appendChild(lancar);
+    lb.appendChild(el('span', null, 'Depois de salvar, abrir o gasto em Finanças'));
+    c.appendChild(lb);
+  }
+
+  const salvar = el('button', 'primary', h && h.revisar ? 'Salvar e confirmar' : h ? 'Salvar' : 'Adicionar ao aquário');
+  salvar.id = h ? 'salvar-habitante' : 'salvar-habitante-novo';
+  salvar.onclick = async () => {
+    const q = parseInt(qtd.value, 10);
+    if (!texto(nome)) { toast('Falta o nome.', true); return; }
+    if (!Number.isFinite(q) || q < 0) { toast('Quantidade inválida.', true); return; }
+    let v = null;
+    if (valor.value.trim()) {
+      v = numero(valor.value);
+      if (v == null || v < 0) { toast('Valor inválido.', true); return; }
+    }
+    const linha = {
+      tipo, nome_popular: texto(nome), quantidade: q,
+      categoria: tipo === 'coral' ? categoria : null,
+      nome_cientifico: texto(cient), local_no_aquario: texto(local), origem: texto(origem),
+      adicionado_em: data.value || null, observacao: texto(obs), valor_pago: v || null,
+      revisar: false, // editar pelo Lucas confirma o item, como no tablet
+    };
+    const abrirGasto = lancar && lancar.checked && v;
+    const ok = await gravar(() => (h ? atualizar('livestock', h.id, linha) : inserir('livestock', linha)), h ? 'Atualizado.' : 'Adicionado ao aquário.');
+    if (!ok) return;
+    aoSalvar();
+    if (abrirGasto) folhaLancamento({ tipo: 'despesa', categoria: 'corais_peixes', aquario: 'marinho', forma: 'pix', valor: v, descricao: linha.nome_popular, id: null });
+  };
+  c.appendChild(salvar);
+}
+
 function folhaHabitante(h) {
   abrirFolha(h ? h.nome_popular : 'Novo habitante', (c) => {
-    let tipo = h ? h.tipo : 'coral';
-    let categoria = h ? h.categoria : 'LPS';
-    const linhaTipo = el('div', 'chips');
-    const linhaCat = el('div', 'chips');
-    c.appendChild(linhaTipo);
-    c.appendChild(linhaCat);
-    const redesenhar = () => {
-      chips(linhaTipo, TIPOS_HAB, tipo, (v) => { tipo = v; redesenhar(); });
-      linhaCat.style.display = tipo === 'coral' ? '' : 'none';
-      chips(linhaCat, CATEGORIAS, categoria, (v) => { categoria = v; redesenhar(); });
-    };
-    redesenhar();
-
-    const nome = campo(c, 'Nome popular', h && h.nome_popular, 'text', 'ex.: Torch verde');
-    const qtd = campo(c, 'Quantidade', h ? h.quantidade : 1, 'numero');
-    const cient = campo(c, 'Nome científico (opcional)', h && h.nome_cientifico, 'text', 'ex.: Euphyllia glabrescens');
-    const local = campo(c, 'Local no aquário (opcional)', h && h.local_no_aquario, 'text', 'ex.: rocha da esquerda, meia altura');
-    const origem = campo(c, 'Origem (opcional)', h && h.origem, 'text', 'loja, amigo, frag...');
-    const data = campo(c, 'Entrou no aquário em', h ? h.adicionado_em : hojeIso(), 'date');
-    const obs = campo(c, 'Observação (opcional)', h && h.observacao, 'text');
-
-    const salvar = el('button', 'primary', h && h.revisar ? 'Salvar e confirmar' : 'Salvar');
-    salvar.onclick = () => {
-      const q = parseInt(qtd.value, 10);
-      if (!texto(nome)) { toast('Falta o nome.', true); return; }
-      if (!Number.isFinite(q) || q < 0) { toast('Quantidade inválida.', true); return; }
-      salvarLinha('livestock', h, {
-        tipo, nome_popular: texto(nome), quantidade: q,
-        categoria: tipo === 'coral' ? categoria : null,
-        nome_cientifico: texto(cient), local_no_aquario: texto(local), origem: texto(origem),
-        adicionado_em: data.value || null, observacao: texto(obs),
-        revisar: false, // editar pelo Lucas confirma o item, como no tablet
-      }, h ? 'Atualizado.' : 'Adicionado ao aquário.');
-    };
-    c.appendChild(salvar);
+    formHabitante(c, h, fecharFolha);
 
     if (!h) return;
     fichaDoHabitante(c, h);

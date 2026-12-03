@@ -18,7 +18,7 @@ class Converters {
 
 @Database(
     entities = [TankConfig::class, ParamRange::class, Product::class, Equipment::class, WaterTest::class, WaterChange::class, Dosing::class, Routine::class, RoutineLog::class, Livestock::class, HealthCase::class, HealthEntry::class, Event::class, SpeciesInfo::class, AiAnalysis::class, FinanceEntry::class, ShoppingItem::class, Alarm::class, TimerRow::class],
-    version = 8,
+    version = 9,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -71,7 +71,7 @@ abstract class AppDb : RoomDatabase() {
 
     companion object {
         fun build(context: Context): AppDb =
-            Room.databaseBuilder(context, AppDb::class.java, "luluco.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8).build()
+            Room.databaseBuilder(context, AppDb::class.java, "luluco.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
 
         /** v2: water_tests.baixaConfianca. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -100,6 +100,17 @@ abstract class AppDb : RoomDatabase() {
 
         /** v6: rotina sem horario. */
         /** v8: alarmes passam a sincronizar (iPhone) e timers saem das preferencias para o banco. */
+    /** v9: referencia do sal no aquario (ja com a amostra de 03/12) e valor pago no habitante. */
+    val MIGRATION_8_9 = object : Migration(8, 9) { override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tank_config ADD COLUMN `salRefKh` REAL")
+        db.execSQL("ALTER TABLE tank_config ADD COLUMN `salRefCa` REAL")
+        db.execSQL("ALTER TABLE tank_config ADD COLUMN `salRefMg` REAL")
+        db.execSQL("ALTER TABLE tank_config ADD COLUMN `salRefEm` TEXT")
+        // mesmos valores que a migration do servidor grava: se o tablet enviar o aquario antes de
+        // puxar, nao apaga a referencia la
+        db.execSQL("UPDATE tank_config SET salRefKh = 7.6, salRefCa = 365, salRefMg = 1260, salRefEm = '2026-12-03'")
+        db.execSQL("ALTER TABLE livestock ADD COLUMN `valorPago` REAL")
+    } }
     val MIGRATION_7_8 = object : Migration(7, 8) { override fun migrate(db: SupportSQLiteDatabase) {
         // alarmes que ja existiam vao para o servidor no primeiro envio (pending = 1)
         db.execSQL("ALTER TABLE alarms ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")

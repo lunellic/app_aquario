@@ -30,8 +30,36 @@ const BUFFERS = [
   ['Aquaforest', 'Magnesium', 'mg', 10, 'g', 100, 12, 50],
 ].map(([marca, nome, param, quantidade, unidade, litros, sobe, maxDia, nota]) => ({ id: `${marca} ${nome}`, marca, nome, param, quantidade, unidade, litros, sobe, maxDia, nota }));
 
-// Sal Blue Treasure Reef, amostra que o Lucas testou em 03/11 a 1,025 (kits Aquaforest)
-const SAL_REF = [['kh', 7.7], ['ca', 400], ['mg', 1200]];
+// Referencia do sal a 1,025. Vale o que esta no cadastro do aquario (editavel aqui e no tablet);
+// estes numeros sao so a reserva para quando o cadastro ainda nao tem.
+const SAL_REF_PADRAO = { kh: 7.6, ca: 365, mg: 1260 };
+function salRef() {
+  const t = dados.tanque || {};
+  const v = (k) => (t[`sal_ref_${k}`] != null ? Number(t[`sal_ref_${k}`]) : SAL_REF_PADRAO[k]);
+  return [['kh', v('kh')], ['ca', v('ca')], ['mg', v('mg')]];
+}
+
+/** Editar a referencia do sal: o teste da agua nova, que nao entra como teste do aquario. */
+function folhaSalRef() {
+  const t = dados.tanque;
+  if (!t) { toast('Aquário ainda sem cadastro. Abra o app do tablet uma vez.', true); return; }
+  abrirFolha('Referência do sal', (c) => {
+    c.appendChild(el('div', 'sub', 'Resultado do teste da água nova, com o sal batido a 1,025. Não entra como teste do aquário.'));
+    const ref = salRef();
+    const kh = campo(c, 'KH (dKH)', formatar('kh', ref[0][1]), 'numero');
+    const ca = campo(c, 'Cálcio (ppm)', formatar('ca', ref[1][1]), 'numero');
+    const mg = campo(c, 'Magnésio (ppm)', formatar('mg', ref[2][1]), 'numero');
+    const dia = campo(c, 'Testado em', hojeIso(), 'date');
+    const sal = campo(c, 'Sal', t.sal_atual, 'text', 'marca do sal');
+    const s = el('button', 'primary', 'Salvar referência');
+    s.onclick = () => {
+      const v = [kh, ca, mg].map((i) => numero(i.value));
+      if (v.some((x) => x == null || x <= 0)) { toast('Preencha KH, cálcio e magnésio.', true); return; }
+      salvarLinha('tank_config', t, { sal_ref_kh: v[0], sal_ref_ca: v[1], sal_ref_mg: v[2], sal_ref_em: dia.value || null, sal_atual: texto(sal) }, 'Referência do sal atualizada.');
+    };
+    c.appendChild(s);
+  });
+}
 // Tropic Marin All-For-Reef, rotulo: 500 mL = 2.800 dKH, 20.000 mg de Ca e 950 mg de Mg
 const AFR = { khPorMlL: 5.6, caMgPorMl: 40, mgMgPorMl: 1.9 };
 
@@ -50,13 +78,18 @@ function desenharCalcExtras(caixa) {
   // ---- referencia do sal
   caixa.appendChild(el('h3', null, 'Referência do sal'));
   const ref = el('div', 'card');
-  ref.appendChild(el('div', 'titulo', 'Blue Treasure Reef'));
-  ref.appendChild(el('div', 'sub', 'Amostra testada em 03/11, kits Aquaforest. É o que a água nova da TPA leva para o aquário.'));
+  const tq = dados.tanque || {};
+  ref.appendChild(el('div', 'titulo', tq.sal_atual || 'Sal em uso'));
+  ref.appendChild(el('div', 'sub', `Amostra da água nova testada${tq.sal_ref_em ? ` em ${qDiaTexto(qDia(tq.sal_ref_em, 0))}` : ''}, a 1,025. É o que a TPA leva para o aquário.`));
   [1.025, 1.026].forEach((d) => {
     const f = (d - 1) / 0.025;
-    ref.appendChild(el('div', 'linha-ref', `${d.toFixed(3).replace('.', ',')}:  ${SAL_REF.map(([p, v]) => `${ROTULOS[p]} ${formatar(p, v * f)}`).join(' · ')}`));
+    ref.appendChild(el('div', 'linha-ref', `${d.toFixed(3).replace('.', ',')}:  ${salRef().map(([p, v]) => `${ROTULOS[p]} ${formatar(p, v * f)}`).join(' · ')}`));
   });
   ref.appendChild(el('div', 'sub', 'Se o aquário está acima disso, a TPA puxa para baixo; abaixo, puxa para cima.'));
+  const ed = el('button', null, 'Editar referência do sal');
+  ed.id = 'editar-sal-ref';
+  ed.onclick = folhaSalRef;
+  ref.appendChild(ed);
   caixa.appendChild(ref);
 
   // ---- correcao de KH, Ca e Mg

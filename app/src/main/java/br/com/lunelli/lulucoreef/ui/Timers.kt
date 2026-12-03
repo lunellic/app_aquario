@@ -288,3 +288,85 @@ fun RingingOverlay() {
         }
     }
 }
+
+/**
+ * Descanso com timer: enquanto ha timer contando, o descanso e o modo noite mostram so ele.
+ *
+ * O numero ocupa a tela (da para ler do outro lado da sala, com a mao no aquario), com o nome do
+ * timer e a hora em que termina logo abaixo. O relogio vira um detalhe no canto e os outros timers,
+ * se houver, ficam numa linha embaixo. A noite o fundo e quase preto e o brilho sobe um pouco em
+ * relacao ao modo noite comum (ver AppRoot): escuro o bastante para nao iluminar o quarto, claro o
+ * bastante para ler. `demo` mostra um timer de mentira, para a previa de Ajustes.
+ */
+@Composable
+fun TimerStandby(vm: MainViewModel, noite: Boolean, demo: Boolean = false) {
+    val reais by Clocks.timers.collectAsStateWithLifecycle()
+    var agora by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            agora = System.currentTimeMillis()
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    val falsos = remember { System.currentTimeMillis().let { n -> listOf(br.com.lunelli.lulucoreef.reminders.Timer("demo1", "Skimmer desligado", n + 12 * 60_000L + 34_000L), br.com.lunelli.lulucoreef.reminders.Timer("demo2", "", n + 27 * 60_000L)) } }
+    val vivos = (if (demo) falsos else reais).filter { it.endAt > agora }.sortedBy { it.endAt }
+    val t = vivos.firstOrNull()
+    val dim = if (noite) 0.78f else 1f
+    val fundo = if (noite) androidx.compose.ui.graphics.Color(0xFF06070B) else Luluco.Navy
+    val acento = Luluco.AreaTpa
+    Box(Modifier.fillMaxSize().background(fundo).testTag(if (noite) "timer_noite" else "timer_descanso")) {
+        // clarao parado, vindo de baixo: da profundidade sem redesenhar a tela a cada quadro
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(acento.copy(alpha = if (noite) 0.10f else 0.20f), androidx.compose.ui.graphics.Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(size.width / 2, size.height * 1.05f), radius = size.width * 0.62f))
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 44.dp, vertical = 34.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(fmtTime(agora), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, color = Luluco.Cream.copy(alpha = 0.55f * dim))
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.size(9.dp).clip(CircleShape).background(acento.copy(alpha = dim)))
+            Spacer(Modifier.width(10.dp))
+            Text(if (vivos.size > 1) "${vivos.size} TIMERS" else "TIMER", fontSize = 14.sp, letterSpacing = 2.4.sp, fontWeight = FontWeight.SemiBold, color = Luluco.TextSoft.copy(alpha = dim))
+        }
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (t == null) {
+                Text("Timer encerrado", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 44.sp, color = Luluco.Cream.copy(alpha = dim))
+            } else {
+                val resta = t.endAt - agora
+                val seg = resta / 1000
+                val emHoras = seg >= 3600
+                val grande = if (emHoras) "%02d:%02d".format(seg / 3600, (seg % 3600) / 60) else "%02d:%02d".format(seg / 60, seg % 60)
+                GlassClock(grande, Modifier.width(660.dp), maxFont = 330f, dim = dim)
+                Spacer(Modifier.height(4.dp))
+                val ultimoMinuto = seg < 60
+                Text(
+                    if (ultimoMinuto) "MENOS DE 1 MINUTO" else if (emHoras) "HORAS : MINUTOS" else "MINUTOS : SEGUNDOS",
+                    fontSize = 13.sp, letterSpacing = 2.2.sp, fontWeight = FontWeight.SemiBold,
+                    color = (if (ultimoMinuto) Luluco.ZoneWarn else Luluco.TextSoft).copy(alpha = (if (ultimoMinuto) 1f else 0.7f) * dim),
+                )
+                Spacer(Modifier.height(20.dp))
+                Text(
+                    (t.label.ifBlank { "Timer" }) + "  ·  termina às " + fmtTime(t.endAt),
+                    fontSize = 24.sp, fontWeight = FontWeight.Medium, color = Luluco.Cream.copy(alpha = 0.85f * dim), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (vivos.size > 1) Row(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 30.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DEPOIS", fontSize = 12.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.SemiBold, color = Luluco.TextSoft.copy(alpha = 0.7f * dim))
+            vivos.drop(1).take(3).forEach { o ->
+                Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Luluco.Solid.copy(alpha = if (noite) 0.6f else 1f)).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(mmss(o.endAt - agora), fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, color = Luluco.Cream.copy(alpha = dim))
+                    if (o.label.isNotBlank()) {
+                        Spacer(Modifier.width(10.dp))
+                        Text(o.label, fontSize = 15.sp, color = Luluco.TextSoft.copy(alpha = dim), maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -10,7 +10,8 @@
 
 const NOTA_TIPOS = [['observacao', 'Observação'], ['problema', 'Problema'], ['equipamento', 'Equipamento'], ['alimentacao', 'Alimentação'], ['outro', 'Outro']];
 const TPA_METODOS = ['Balde', 'Bomba', 'Sifão', 'Gotejamento'];
-const R_ABAS = [['teste', 'Teste'], ['tpa', 'TPA'], ['dose', 'Dose'], ['nota', 'Nota']];
+const R_ABAS = [['teste', 'Teste'], ['tpa', 'TPA'], ['dose', 'Dose'], ['nota', 'Nota'], ['animal', 'Animal']];
+let rBuscaAnimal = ''; // o que esta digitado na busca de animais da aba Registrar
 
 let rAba = 'teste';
 let rForm = null; // { aba, atualizar } do formulario montado na aba Registrar
@@ -381,7 +382,7 @@ function desenharRegistrar(forcar) {
   const abas = $('#r-abas');
   segmentado(abas, R_ABAS, rAba, (v) => { rAba = v; desenharRegistrar(true); });
   const caixa = $('#registrar');
-  if (rForm && rForm.aba === rAba && !forcar) { rForm.atualizar(); return; }
+  if (rForm && rForm.aba === rAba && !forcar) { rForm.atualizar(); rForm.embaixo(); return; }
   caixa.innerHTML = '';
   const card = el('div', 'card');
   const refazer = () => desenharRegistrar(true);
@@ -389,17 +390,60 @@ function desenharRegistrar(forcar) {
   if (rAba === 'teste') f = formTeste(card, refazer);
   else if (rAba === 'tpa') f = formTpa(card, null, refazer);
   else if (rAba === 'dose') f = formDose(card, null, refazer);
-  else f = formNota(card, null, refazer);
+  else if (rAba === 'nota') f = formNota(card, null, refazer);
+  else { formHabitante(card, null, refazer); f = { atualizar: () => {} }; }
   caixa.appendChild(card);
-  rForm = { aba: rAba, atualizar: f.atualizar };
-  // os ultimos registros daquele tipo, logo abaixo: tocar corrige
+  // Embaixo do formulario: os ultimos registros daquele tipo (tocar corrige) ou, na aba Animal,
+  // os habitantes para registrar uma mudanca. Esta parte se redesenha a cada recarga, porque
+  // nao tem nada digitado nela alem da busca, que fica guardada.
   const ult = el('div');
   caixa.appendChild(ult);
-  const itens = itensDoJornal().filter((i) => i.tipo === rAba).slice(0, 6);
-  if (itens.length) {
-    ult.appendChild(el('h3', null, 'Últimos · toque para corrigir'));
-    ult.appendChild(listaDoJornal(itens));
-  }
+  const embaixo = () => {
+    ult.innerHTML = '';
+    if (rAba === 'animal') { animaisParaMudar(ult); return; }
+    const itens = itensDoJornal().filter((i) => i.tipo === rAba).slice(0, 6);
+    if (itens.length) {
+      ult.appendChild(el('h3', null, 'Últimos · toque para corrigir'));
+      ult.appendChild(listaDoJornal(itens));
+    }
+  };
+  rForm = { aba: rAba, atualizar: f.atualizar, embaixo };
+  embaixo();
+}
+
+/** Aba Animal: achar um habitante e abrir a ficha dele (editar, saiu, morreu, caso de saude). */
+function animaisParaMudar(caixa) {
+  caixa.appendChild(el('h3', null, 'Mudança em um animal'));
+  caixa.appendChild(el('div', 'sub', 'Toque para editar, registrar que saiu ou morreu, ou abrir um caso de saúde. Venda se lança em Finanças.'));
+  const busca = document.createElement('input');
+  busca.type = 'search';
+  busca.id = 'busca-animal';
+  busca.placeholder = 'Buscar pelo nome';
+  busca.value = rBuscaAnimal;
+  caixa.appendChild(busca);
+  const lista = el('div', 'lista');
+  caixa.appendChild(lista);
+  const pinta = () => {
+    lista.innerHTML = '';
+    const q = rBuscaAnimal.trim().toLowerCase();
+    const todos = dados.habitantes.filter((h) => h.status === 'ativo' && (!q || (h.nome_popular || '').toLowerCase().includes(q) || (h.nome_cientifico || '').toLowerCase().includes(q)))
+      .sort((a, b) => a.nome_popular.localeCompare(b.nome_popular, 'pt-BR'));
+    if (!todos.length) { lista.appendChild(el('div', 'vazio', q ? 'Nenhum habitante com esse nome.' : 'Nenhum habitante cadastrado.')); return; }
+    todos.slice(0, q ? 30 : 12).forEach((h) => {
+      const it = el('div', 'item clicavel');
+      it.appendChild(selo('animal', AREA.animal, 30));
+      const c = el('div', 'corpo');
+      c.appendChild(el('div', 'titulo', (h.quantidade > 1 ? `${h.quantidade}× ` : '') + h.nome_popular));
+      c.appendChild(el('div', 'sub', [rotuloDe(TIPOS_HAB, h.tipo), h.tipo === 'coral' ? rotuloDe(CATEGORIAS, h.categoria) : null].filter(Boolean).join(' · ')));
+      it.appendChild(c);
+      it.appendChild(el('span', 'medicao-seta', '›'));
+      it.onclick = () => folhaHabitante(h);
+      lista.appendChild(it);
+    });
+    if (!q && todos.length > 12) lista.appendChild(el('div', 'sub', `e mais ${todos.length - 12}. Use a busca.`));
+  };
+  busca.oninput = () => { rBuscaAnimal = busca.value; pinta(); };
+  pinta();
 }
 
 // ---------------------------------------------------------------- jornal

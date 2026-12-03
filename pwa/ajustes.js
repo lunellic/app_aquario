@@ -35,6 +35,15 @@ function desenharAjustes(caixa) {
   ia.appendChild(el('span', 'medicao-seta', '›'));
   ia.onclick = folhaTanque;
   la.appendChild(ia);
+  const is = el('div', 'item clicavel');
+  is.appendChild(selo('teste', AREA.teste, 30));
+  const cs = el('div', 'corpo');
+  cs.appendChild(el('div', 'titulo', 'Referência do sal'));
+  cs.appendChild(el('div', 'sub', `a 1,025: ${salRef().map(([p, v]) => `${ROTULOS[p]} ${formatar(p, v)}`).join(' · ')}`));
+  is.appendChild(cs);
+  is.appendChild(el('span', 'medicao-seta', '›'));
+  is.onclick = folhaSalRef;
+  la.appendChild(is);
   caixa.appendChild(la);
 
   // ---- faixas

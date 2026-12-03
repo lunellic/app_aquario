@@ -120,7 +120,8 @@ sealed interface Screen {
 }
 
 /** O que a tela esta mostrando: o app, o descanso ou o modo noite. */
-enum class Modo { APP, DESCANSO, NOITE }
+/** TIMER e TIMER_NOITE so existem como previa: de verdade, o timer entra por cima do descanso e do modo noite. */
+enum class Modo { APP, DESCANSO, NOITE, TIMER, TIMER_NOITE }
 
 /**
  * Previa do descanso ou do modo noite, aberta pelos botoes de Ajustes. Mostra a tela na hora,
@@ -231,6 +232,10 @@ private fun LoggedIn(vm: MainViewModel) {
     val vitrine = topLevel && !night && settings.vitrineMinutes > 0 && idle > settings.vitrineMinutes * 60_000L &&
         baixando !is Atualizacao.Estado.Baixando
     val previa = Previa.modo
+    // Com timer contando, o descanso e o modo noite viram o proprio timer, grande: quem ligou um
+    // timer quer saber quanto falta sem ir ate o tablet e tocar na tela.
+    val timersAtivos by br.com.lunelli.lulucoreef.reminders.Clocks.timers.collectAsStateWithLifecycle()
+    val comTimer = timersAtivos.any { it.endAt > tick }
     val overlay by rememberUpdatedState(night || vitrine)
     fun wake() {
         // fechando a previa, fica onde estava (em Ajustes), sem pular para o Painel
@@ -243,10 +248,12 @@ private fun LoggedIn(vm: MainViewModel) {
     // Brilho num unico lugar: o Fire no automatico deixa a tela apagada e o tema e grafite, entao o
     // painel ao lado do aquario parecia escuro. O modo noite continua baixando para quase nada.
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
-    DisposableEffect(activity, settings.brilho, night, previa) {
+    DisposableEffect(activity, settings.brilho, night, previa, comTimer) {
         setBrightness(
             activity,
             when {
+                // timer a noite: mais claro que o modo noite comum (da para ler de longe), bem abaixo do dia
+                (night && comTimer) || previa == Modo.TIMER_NOITE -> 0.38f
                 night || previa == Modo.NOITE -> 0.12f
                 settings.brilho <= 0 -> android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 else -> (settings.brilho / 100f).coerceIn(0.05f, 1f)
@@ -282,8 +289,10 @@ private fun LoggedIn(vm: MainViewModel) {
             label = "descanso",
         ) { modo ->
             when (modo) {
-                Modo.NOITE -> NightScreen(vm)
-                Modo.DESCANSO -> VitrineScreen(vm)
+                Modo.NOITE -> if (comTimer) TimerStandby(vm, noite = true) else NightScreen(vm)
+                Modo.DESCANSO -> if (comTimer) TimerStandby(vm, noite = false) else VitrineScreen(vm)
+                Modo.TIMER -> TimerStandby(vm, noite = false, demo = true)
+                Modo.TIMER_NOITE -> TimerStandby(vm, noite = true, demo = true)
                 Modo.APP -> {
                     WaterBackground(Modifier.fillMaxSize())
                     MainScaffold(vm, nav)

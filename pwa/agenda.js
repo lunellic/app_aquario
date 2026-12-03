@@ -112,7 +112,7 @@ function desenharAgenda(caixa) {
     const c = el('div', 'corpo');
     c.appendChild(el('div', `titulo${resolvido ? ' feito' : ''}`, o.rotina.titulo));
     const partes = [hhmm(o.due)];
-    if (resolvido) partes.push(st);
+    if (resolvido) partes.push(foiAdiada(o.log) ? o.log.observacao.toLowerCase() : st);
     if (o.rotina.instrucao) partes.push(o.rotina.instrucao);
     c.appendChild(el('div', 'sub', partes.join(' · ')));
     i.appendChild(c);

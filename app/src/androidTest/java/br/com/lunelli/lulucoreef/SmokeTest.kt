@@ -223,6 +223,7 @@ class SmokeTest {
                 br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_1_2, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_2_3,
                 br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_3_4, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_4_5,
                 br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_5_6, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_6_7, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_7_8,
+                br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_8_9,
             ).build()
         open().apply { openHelper.writableDatabase; close() }
 
@@ -238,8 +239,18 @@ class SmokeTest {
         raw.execSQL("DROP TABLE IF EXISTS timers")
         // tank_config volta sem a coluna da v8 (pararToqueEm), que a migracao 7->8 acrescenta
         val tsql = raw.rawQuery("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'tank_config'", null).use { it.moveToFirst(); it.getString(0) }
-        val tv7 = tsql.replace(", `pararToqueEm` INTEGER", "").replace("`pararToqueEm` INTEGER, ", "")
+        // e sem as da v9 (referencia do sal), que a migracao 8->9 acrescenta
+        val tv7 = listOf("`pararToqueEm` INTEGER", "`salRefKh` REAL", "`salRefCa` REAL", "`salRefMg` REAL", "`salRefEm` TEXT")
+            .fold(tsql) { acc, col -> acc.replace(", $col", "").replace("$col, ", "") }
         assertTrue("pararToqueEm nao encontrada em: $tsql", tv7 != tsql)
+        assertTrue("colunas da referencia do sal ainda em: $tv7", !tv7.contains("salRef"))
+        // livestock volta sem a coluna da v9 (valorPago)
+        val lsql = raw.rawQuery("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'livestock'", null).use { it.moveToFirst(); it.getString(0) }
+        val lv8 = lsql.replace(", `valorPago` REAL", "").replace("`valorPago` REAL, ", "")
+        assertTrue("valorPago nao encontrada em: $lsql", lv8 != lsql)
+        raw.execSQL("DROP TABLE livestock")
+        raw.execSQL(lv8)
+        raw.execSQL("INSERT INTO livestock (nomePopular, id, tipo, quantidade, status, revisar, createdAt, updatedAt, pending) VALUES ('Torch', 'l1', 'coral', 2, 'ativo', 0, 1000, 1000, 0)")
         raw.execSQL("DROP TABLE tank_config")
         raw.execSQL(tv7)
         // routines volta sem a coluna da v6 (comHorario), que a migracao 5->6 acrescenta
@@ -422,6 +433,24 @@ class SmokeTest {
             Thread.sleep(63_000)
             compose.mainClock.advanceTimeBy(11_000)
             shot("noite")
+            // descanso com timer, pelas previas de Ajustes (timer de mentira: um de verdade iria
+            // para a conta e tocaria no tablet e no celular dele)
+            app.graph.settings.update { it.copy(vitrineMinutes = 0, nightStartHour = 0, nightEndHour = 0) }
+            step { compose.onRoot().performTouchInput { click(center) } }
+            Thread.sleep(800)
+            step { menu("Ajustes") }
+            step { compose.onNodeWithText("Standby com timer", ignoreCase = true).performScrollTo().performClick() }
+            compose.mainClock.advanceTimeBy(1_500)
+            step { compose.onNodeWithTag("timer_descanso").assertIsDisplayed() }
+            shot("timer_descanso")
+            step { compose.onRoot().performTouchInput { click(center) } }
+            Thread.sleep(600)
+            step { compose.onNodeWithText("Noite com timer", ignoreCase = true).performScrollTo().performClick() }
+            compose.mainClock.advanceTimeBy(1_500)
+            step { compose.onNodeWithTag("timer_noite").assertIsDisplayed() }
+            shot("timer_noite")
+            step { compose.onRoot().performTouchInput { click(center) } }
+            Thread.sleep(600)
         }
         app.graph.settings.update { it.copy(vitrineMinutes = 2, nightStartHour = 0, nightEndHour = 7) }
     }
