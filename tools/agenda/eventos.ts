@@ -139,7 +139,7 @@ export async function eventosDesejados(rotinas: Row[], logs: Row[], produtos: Ro
       // feito em verde, pulado e adiado em cinza; pendente fica na cor da agenda
       ...(st === "feito" ? { colorId: "2" } : st === "pulado" || st === "adiada" ? { colorId: "8" } : {}),
       transparency: "transparent", // tarefa do aquario nao ocupa o horario na agenda
-      reminders: { useDefault: false }, // quem avisa e o app; aviso aqui seria repetido
+      reminders: { useDefault: false, overrides: [] }, // quem avisa e o app; aviso aqui seria repetido
       extendedProperties: { private: privado },
     };
     corpo.extendedProperties.private.h = await resumo(corpo);
