@@ -132,5 +132,7 @@ for (const [id] of existentes) {
   else erros++;
   await espera(120);
 }
+const comLembrete = [...existentes.values()].filter((e) => e.reminders?.useDefault !== false).length;
+console.log(`lembretes do Google ligados em ${comLembrete} de ${existentes.size} eventos lidos (antes desta rodada)`);
 console.log(`eventos: ${desejados.length} desejados, ${criados} criados, ${atualizados} atualizados, ${apagados} apagados, ${iguais} sem mudança, ${erros} erros`);
 if (erros) Deno.exit(1);
