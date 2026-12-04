@@ -26,23 +26,6 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
-      - name: Teste Google Agenda com a conta de servico (temporario)
-        continue-on-error: true
-        env:
-          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
-        run: |
-          pip install --quiet google-auth requests
-          python3 - <<'EOF'
-          import json, os, google.oauth2.service_account as sa, google.auth.transport.requests as tr, requests
-          c = sa.Credentials.from_service_account_info(json.loads(os.environ['GDRIVE_SA_JSON']), scopes=['https://www.googleapis.com/auth/calendar'])
-          c.refresh(tr.Request())
-          r = requests.get('https://www.googleapis.com/calendar/v3/users/me/calendarList', headers={'Authorization': 'Bearer ' + c.token})
-          print('calendarList HTTP', r.status_code, 'itens', len(r.json().get('items', [])) if r.ok else r.json().get('error', {}).get('status'), (r.json().get('error', {}).get('message', '')[:90] if not r.ok else ''))
-          EOF
-          q="select recorrencia, count(*) from public.routines where ativa and deleted_at is null group by recorrencia"
-          jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
-          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json; echo
-
       - name: Ler o diario
         continue-on-error: true
         run: |
