@@ -1,0 +1,34 @@
+name: Agenda Google
+
+# Espelha as rotinas do app na agenda "Aquário" do Google Agenda, de hora em hora. O painel pessoal
+# do Lucas le essa agenda. Ver tools/agenda/. Log publico: so contagens.
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/agenda/**', 'supabase/functions/_shared/rules.ts', '.github/workflows/agenda.yml']
+
+concurrency:
+  group: agenda-google
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Testes
+        run: deno test tools/agenda/
+      - name: Sincronizar
+        if: github.ref == 'refs/heads/main'
+        run: deno run --allow-net --allow-env tools/agenda/sincronizar.ts
+        env:
+          GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: gzfkcryebczjmuzckxuv
