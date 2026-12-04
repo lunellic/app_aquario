@@ -1,10 +1,10 @@
 name: Agenda Google
 
-# Espelha as rotinas do app na agenda "Aquário" do Google Agenda, de hora em hora. O painel pessoal
+# Espelha as rotinas do app na agenda "AQUÁRIO" do Google Agenda do Lucas, de 15 em 15 minutos. O painel pessoal
 # do Lucas le essa agenda. Ver tools/agenda/. Log publico: so contagens.
 on:
   schedule:
-    - cron: '41 * * * *'
+    - cron: '11,26,41,56 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -32,3 +32,6 @@ jobs:
           GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           PROJECT_REF: gzfkcryebczjmuzckxuv
+          # agenda AQUARIO da conta do Lucas. O id sozinho nao da acesso a nada: quem escreve
+          # precisa estar no compartilhamento da agenda
+          AGENDA_ID: 32d791c71a4c81d2d28a4c23a378c01238cea28388debf32e9549f7101952399@group.calendar.google.com

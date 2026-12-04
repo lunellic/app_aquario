@@ -1,23 +1,23 @@
 // Sincroniza a agenda "Aquario" do Google Agenda com as rotinas do app. Roda de hora em hora no
 // GitHub Actions (.github/workflows/agenda.yml).
 //
-// Quem escreve e a conta de servico que ja sobe o APK no Drive (secret GDRIVE_SA_JSON). Ela e dona
-// da agenda e a compartilha com o e-mail da conta do app, que ve a agenda na lista dele. Os dados
-// vem do Supabase pela API de gestao (secret SUPABASE_ACCESS_TOKEN).
+// A agenda e a "AQUARIO" que o Lucas criou na conta dele (AGENDA_ID). Quem escreve e a conta de
+// servico que ja sobe o APK no Drive (secret GDRIVE_SA_JSON), com quem ele compartilhou a agenda
+// com permissao de fazer alteracoes. Os dados vem do Supabase pela API de gestao (secret
+// SUPABASE_ACCESS_TOKEN).
 //
 // O repositorio e publico e o log tambem: aqui so se imprime contagem, nunca nome, e-mail ou id.
 import { local } from "../../supabase/functions/_shared/rules.ts";
 import { APP, DIAS_ANTES, DIAS_DEPOIS, eventosDesejados } from "./eventos.ts";
 
 const CAL = "https://www.googleapis.com/calendar/v3";
-const NOME = "Aquário";
-const DESCRICAO = "Rotinas do aquário (app Luluco Reef): dosagens, TPAs, testes e manutenção. Atualizada sozinha de hora em hora a partir do app.";
 
 const sa = JSON.parse(Deno.env.get("GDRIVE_SA_JSON") ?? "null");
 const tokenSupabase = Deno.env.get("SUPABASE_ACCESS_TOKEN");
 const projeto = Deno.env.get("PROJECT_REF");
-if (!sa || !tokenSupabase || !projeto) {
-  console.log("::warning::Faltam GDRIVE_SA_JSON, SUPABASE_ACCESS_TOKEN ou PROJECT_REF. Nada sincronizado.");
+const agendaId = Deno.env.get("AGENDA_ID");
+if (!sa || !tokenSupabase || !projeto || !agendaId) {
+  console.log("::warning::Faltam GDRIVE_SA_JSON, SUPABASE_ACCESS_TOKEN, PROJECT_REF ou AGENDA_ID. Nada sincronizado.");
   Deno.exit(0);
 }
 
@@ -78,39 +78,24 @@ const [dados] = await sql(`select
   (select coalesce(json_agg(r), '[]') from public.routines r where r.deleted_at is null) as rotinas,
   (select coalesce(json_agg(l), '[]') from public.routine_logs l where l.deleted_at is null and l.previsto_para > now() - interval '120 days') as logs,
   (select coalesce(json_agg(p), '[]') from public.products p where p.deleted_at is null) as produtos,
-  (select volume_dosagem_l from public.tank_config where deleted_at is null order by updated_at desc limit 1) as volume,
-  (select u.email from auth.users u where u.id = (select user_id from public.routines limit 1)) as email`);
+  (select volume_dosagem_l from public.tank_config where deleted_at is null order by updated_at desc limit 1) as volume`);
 const agora = Date.now();
 const desejados = await eventosDesejados(dados.rotinas, dados.logs, dados.produtos, Number(dados.volume) || 125, agora);
 
 token = await tokenGoogle();
 
-// a agenda: a conta de servico so tem esta, entao e a que ela e dona (o nome pode mudar no Google)
-const lista = await g("GET", "/users/me/calendarList?minAccessRole=owner&maxResults=250");
-if (lista.status === 403 && /has not been used|is disabled/.test(lista.json?.error?.message ?? "")) {
+const cal = `/calendars/${encodeURIComponent(agendaId!)}`;
+const teste = await g("GET", cal);
+if (teste.status === 403 && /has not been used|is disabled/.test(teste.json?.error?.message ?? "")) {
   console.log("::warning::A API do Google Agenda está desligada no projeto da conta de serviço. Ative em https://console.cloud.google.com/apis/library/calendar-json.googleapis.com e rode de novo.");
   Deno.exit(0);
 }
-if (lista.status !== 200) throw new Error(`lista de agendas: HTTP ${lista.status}`);
-let agenda = (lista.json.items ?? []).find((c: any) => !c.primary && c.accessRole === "owner");
-if (!agenda) {
-  const nova = await g("POST", "/calendars", { summary: NOME, description: DESCRICAO, timeZone: "America/Sao_Paulo" });
-  if (nova.status !== 200) throw new Error(`criar agenda: HTTP ${nova.status}`);
-  agenda = nova.json;
-  console.log("agenda criada");
+if (teste.status === 404 || teste.status === 403) {
+  // sem acesso ainda: a agenda precisa ser compartilhada com a conta de servico
+  console.log(`::warning::A conta de serviço ainda não tem acesso à agenda AQUÁRIO (HTTP ${teste.status}). Compartilhe a agenda com ela com "Fazer alterações nos eventos".`);
+  Deno.exit(0);
 }
-const cal = `/calendars/${encodeURIComponent(agenda.id)}`;
-
-// compartilhada com o dono do app (Deno.env AGENDA_EMAIL troca, se um dia precisar)
-const email = String(Deno.env.get("AGENDA_EMAIL") || dados.email || "").toLowerCase();
-if (email) {
-  const acl = await g("GET", `${cal}/acl`);
-  const regra = (acl.json?.items ?? []).find((a: any) => a.scope?.type === "user" && String(a.scope.value).toLowerCase() === email);
-  if (!regra || regra.role !== "owner") {
-    const r = await g("POST", `${cal}/acl?sendNotifications=true`, { role: "owner", scope: { type: "user", value: email } });
-    console.log(`compartilhamento: HTTP ${r.status}`);
-  }
-}
+if (teste.status !== 200) throw new Error(`agenda: HTTP ${teste.status}`);
 
 // o que ja esta la, so do app e so na janela
 const hoje = local(agora).date;
