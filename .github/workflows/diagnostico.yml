@@ -26,26 +26,34 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
-      - name: Teste do gatilho pos-TPA, sem gravar (temporario)
+      - name: Agenda - testes hoje, TPA na quarta (temporario)
         continue-on-error: true
         run: |
           q=$(cat <<'SQL'
-          do $t$ declare tid uuid; uid uuid; tpa uuid; a text; b text; c text; begin
-          select id, user_id into tid, uid from public.routines where left(id::text,8) = 'da539725';
-          select id into tpa from public.routines where left(id::text,8) = '1f631a09';
-          update public.routines set recorrencia = 'unica', dias_semana = null, depois_da_tpa = true, com_horario = false, proxima_em = timestamptz '2026-12-08 15:00-03' where id = tid;
-          insert into public.routine_logs (user_id, routine_id, previsto_para, status, feito_em) values (uid, tpa, timestamptz '2026-12-09 19:00-03', 'feito', timestamptz '2026-12-09 21:10-03');
-          select to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') into a from public.routines where id = tid;
-          insert into public.water_changes (user_id, feita_em, litros) values (uid, timestamptz '2026-12-01 20:00-03', 10);
-          select to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') into b from public.routines where id = tid;
-          insert into public.water_changes (user_id, feita_em, litros) values (uid, timestamptz '2026-12-13 23:30-03', 10);
-          select to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') into c from public.routines where id = tid;
-          raise exception 'RESULTADO apos_tpa_log=% tpa_antiga=% tpa_registrada=%', a, b, c;
-          end $t$;
+          with t as (
+            update public.routines set titulo = 'Testes: KH, Ca, Mg, salinidade, NO3 e PO4', recorrencia = 'unica', dias_semana = null, depois_da_tpa = true,
+              com_horario = false, proxima_em = timestamptz '2026-12-08 15:00-03', ativa = true, updated_at = now(),
+              instrucao = 'No dia seguinte à TPA: KH, cálcio, magnésio, salinidade, nitrato e fosfato. A data se marca sozinha quando a TPA é marcada como feita.'
+            where left(id::text,8) = 'da539725' and deleted_at is null returning user_id),
+          tpa as (select id, user_id from public.routines where left(id::text,8) = '1f631a09' and deleted_at is null),
+          lg as (
+            insert into public.routine_logs (user_id, routine_id, previsto_para, status, observacao)
+            select user_id, id, timestamptz '2026-12-10 19:00-03', 'pulado', 'Adiada para 09/12' from tpa
+            where not exists (select 1 from public.routine_logs l, tpa where l.routine_id = tpa.id and l.previsto_para = timestamptz '2026-12-10 19:00-03' and l.deleted_at is null)
+            returning 1),
+          nova as (
+            insert into public.routines (user_id, titulo, tipo, recorrencia, horario, com_horario, proxima_em, instrucao, ativa)
+            select user_id, 'TPA', 'tpa', 'unica', '19:00', false, timestamptz '2026-12-09 19:00-03', E'10 a 12 L.\nAntecipada de 10/12.', true from tpa
+            where not exists (select 1 from public.routines where tipo = 'tpa' and recorrencia = 'unica' and deleted_at is null and proxima_em = timestamptz '2026-12-09 19:00-03')
+            returning 1),
+          ca as (
+            update public.routines set proxima_em = timestamptz '2026-12-09 19:00-03', updated_at = now()
+            where left(id::text,8) = '0bc27b6c' and deleted_at is null returning 1)
+          select (select count(*) from t) as testes, (select count(*) from lg) as quinta_resolvida, (select count(*) from nova) as tpa_quarta, (select count(*) from ca) as calcio_agua_nova
           SQL
           )
           jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
-          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json | grep -o 'RESULTADO[^"\\]*'
+          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json; echo
 
       - name: Ler o diario
         continue-on-error: true
