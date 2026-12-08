@@ -757,3 +757,15 @@ class AdiarTest {
         assertEquals(listOf("TPA"), ocorrencias(rs, ls, "2026-12-06", em("2026-12-06", "12:00")).filter { it.open }.map { it.routine.titulo })
     }
 }
+
+class DipsTest {
+    @Test fun dosesPara450ml() {
+        val d = br.com.lunelli.lulucoreef.domain.Dips
+        assertEquals(0.5625, d.ml(d.REEF_DIP, 450.0, 1.0), 1e-9)
+        assertEquals(1.125, d.ml(d.REEF_DIP, 450.0, 2.0), 1e-9)
+        assertEquals(4.7368, d.ml(d.REVIVE, 450.0, 1.0), 1e-3)
+        assertEquals(2.3684, d.ml(d.REVIVE, 450.0, 0.5), 1e-3)
+        // rotulo da Seachem: 1 L leva 1,25 mL (25 gotas)
+        assertEquals(25.0, d.ml(d.REEF_DIP, 1000.0, 1.0) * d.REEF_DIP.gotasPorMl!!, 1e-9)
+    }
+}

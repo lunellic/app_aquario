@@ -90,6 +90,9 @@ fun CalculadorasScreen(vm: MainViewModel) {
 
         SectionTitle("All-For-Reef: quanto sobe")
         AllForReef(vm)
+
+        SectionTitle("Dip de corais")
+        DipDeCorais()
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -236,5 +239,38 @@ private fun AllForReef(vm: MainViewModel) {
             Muted("Para subir 0,1 dKH em ${numShort(v)} L: ${numShort(Math.round(0.1 * v / AFR_KH_POR_ML_L * 10) / 10.0)} mL.")
         }
         Muted("Fonte: rótulo da Tropic Marin (500 mL = 2.800 dKH, 20.000 mg Ca, 950 mg Mg). Máximo do fabricante: 25 mL por 100 L por dia.")
+    }
+}
+
+/**
+ * Dip de corais: volume de agua do pote e, para cada produto, a forca da dose (pelos rotulos,
+ * domain/Dips.kt). Da para combinar os dois; nesse caso aparece o aviso de que nenhum fabricante
+ * preve a mistura.
+ */
+@Composable
+private fun DipDeCorais() {
+    var agua by remember { mutableStateOf("450") }
+    val forca = remember { androidx.compose.runtime.mutableStateMapOf("reefdip" to "1", "revive" to "0") }
+    Panel(Modifier.fillMaxWidth()) {
+        NumInput("Água do pote", agua, Modifier.fillMaxWidth(0.5f), suffix = "mL") { agua = it }
+        val a = num(agua)
+        br.com.lunelli.lulucoreef.domain.Dips.TODOS.forEach { d ->
+            Spacer(Modifier.height(12.dp))
+            Text(d.nome, fontWeight = FontWeight.SemiBold)
+            val opcoes = listOfNotNull("0" to "Não usar", "0.5" to "Metade", "1" to "Dose normal", d.fatorAlto?.let { it.toString() to "Dose alta (caso severo)" })
+            ChipRow(opcoes, forca[d.id]) { forca[d.id] = it }
+            val f = forca[d.id]?.toDoubleOrNull() ?: 0.0
+            if (a != null && a > 0 && f > 0) {
+                val ml = br.com.lunelli.lulucoreef.domain.Dips.ml(d, a, f)
+                val gotas = d.gotasPorMl?.let { " · cerca de ${Math.round(ml * it)} gotas" }.orEmpty()
+                Result("${numShort(Math.round(ml * 100) / 100.0)} mL$gotas", "Tempo do rótulo: ${d.tempo}. Base: ${d.base}.")
+            }
+            Muted("Rótulo: ${numShort(d.mlBase)} mL para ${numShort(d.litrosBase)} L de água do aquário" + (d.fatorAlto?.let { ", até ${numShort(d.mlBase * it)} mL em caso severo" } ?: "") + ".")
+        }
+        if ((forca["reefdip"]?.toDoubleOrNull() ?: 0.0) > 0 && (forca["revive"]?.toDoubleOrNull() ?: 0.0) > 0) {
+            Spacer(Modifier.height(10.dp))
+            Muted("Os dois juntos: nenhum fabricante prevê a mistura. Faça curto (5 a 10 min), mexendo a água, e tire antes se o coral recolher muito ou soltar muco. Mais seguro: um depois do outro, em potes separados.")
+        }
+        Muted("Use água do próprio aquário, num pote separado. No fim, enxágue o coral em água limpa do aquário e jogue a mistura fora: nunca no aquário.")
     }
 }

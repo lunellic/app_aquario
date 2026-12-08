@@ -175,4 +175,57 @@ function desenharCalcExtras(caixa) {
   [ml, dias, lit].forEach((i) => { i.oninput = contaAfr; });
   contaAfr();
   caixa.appendChild(afr);
+  desenharDip(caixa);
+}
+
+/** Banhos de coral pelos rotulos. Mesma tabela do tablet (domain/Dips.kt). */
+const DIPS = [
+  { id: 'reefdip', nome: 'Seachem Reef Dip', mlBase: 5, litrosBase: 4, fatorAlto: 2, tempo: '15 a 30 min', base: 'iodo', gotasPorMl: 20 },
+  { id: 'revive', nome: 'Two Little Fishies ReVive', mlBase: 40, litrosBase: 3.8, fatorAlto: null, tempo: 'alguns minutos, menos de 15 (descartar a mistura depois de 1 h)', base: 'extratos de plantas', gotasPorMl: null },
+];
+const mlDoDip = (d, aguaMl, fator) => d.mlBase * (aguaMl / 1000) / d.litrosBase * fator;
+const dipEstado = { agua: '450', forca: { reefdip: '1', revive: '0' } };
+
+function desenharDip(caixa) {
+  caixa.appendChild(el('h3', null, 'Dip de corais'));
+  const card = el('div', 'card');
+  card.id = 'calc-dip';
+  caixa.appendChild(card);
+  const pinta = () => {
+    card.innerHTML = '';
+    const agua = campo(card, 'Água do pote (mL)', dipEstado.agua, 'numero');
+    agua.id = 'dip-agua';
+    const corpo = el('div');
+    card.appendChild(corpo);
+    const conta = () => {
+      dipEstado.agua = agua.value;
+      corpo.innerHTML = '';
+      const a = numero(agua.value);
+      DIPS.forEach((d) => {
+        corpo.appendChild(el('div', 'titulo', d.nome));
+        const op = [['0', 'Não usar'], ['0.5', 'Metade'], ['1', 'Dose normal']].concat(d.fatorAlto ? [[String(d.fatorAlto), 'Dose alta (caso severo)']] : []);
+        const c = el('div', 'chips');
+        c.dataset.dip = d.id;
+        chips(c, op, dipEstado.forca[d.id], (v) => { dipEstado.forca[d.id] = v; conta(); });
+        corpo.appendChild(c);
+        const f = Number(dipEstado.forca[d.id]) || 0;
+        if (a && a > 0 && f > 0) {
+          const ml = mlDoDip(d, a, f);
+          const r = el('div', 'resultado');
+          r.dataset.dip = d.id;
+          r.appendChild(el('div', 'resultado-grande', `${cNum(ml, 2)} mL${d.gotasPorMl ? ` · cerca de ${Math.round(ml * d.gotasPorMl)} gotas` : ''}`));
+          r.appendChild(el('div', 'sub', `Tempo do rótulo: ${d.tempo}. Base: ${d.base}.`));
+          corpo.appendChild(r);
+        }
+        corpo.appendChild(el('div', 'sub', `Rótulo: ${cNum(d.mlBase, 1)} mL para ${cNum(d.litrosBase, 1)} L de água do aquário${d.fatorAlto ? `, até ${cNum(d.mlBase * d.fatorAlto, 1)} mL em caso severo` : ''}.`));
+      });
+      if (Number(dipEstado.forca.reefdip) > 0 && Number(dipEstado.forca.revive) > 0) {
+        corpo.appendChild(el('div', 'sub aviso-txt', 'Os dois juntos: nenhum fabricante prevê a mistura. Faça curto (5 a 10 min), mexendo a água, e tire antes se o coral recolher muito ou soltar muco. Mais seguro: um depois do outro, em potes separados.'));
+      }
+      corpo.appendChild(el('div', 'sub', 'Use água do próprio aquário, num pote separado. No fim, enxágue o coral em água limpa do aquário e jogue a mistura fora: nunca no aquário.'));
+    };
+    agua.oninput = conta;
+    conta();
+  };
+  pinta();
 }
