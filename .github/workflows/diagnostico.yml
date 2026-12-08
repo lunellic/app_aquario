@@ -26,6 +26,13 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
+      - name: Rotinas de teste e TPA (temporario)
+        continue-on-error: true
+        run: |
+          q="select left(id::text,8) as id, titulo, tipo, recorrencia, dias_semana, intervalo_n, horario, com_horario, ativa, to_char(proxima_em at time zone 'America/Sao_Paulo','Dy DD/MM HH24:MI') as proxima, left(coalesce(instrucao,''),80) as instr from public.routines where deleted_at is null and (tipo in ('teste','tpa') or titulo ilike '%teste%' or titulo ilike '%tpa%') order by ativa desc, tipo, titulo"
+          jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
+          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json | jq -c '.[]'
+
       - name: Ler o diario
         continue-on-error: true
         run: |
