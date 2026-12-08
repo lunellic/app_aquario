@@ -262,6 +262,7 @@ function rFrequencia(r) {
   }
   if (r.recorrencia === 'a_cada_n_dias') return r.intervalo_n === 1 ? 'todo dia' : `a cada ${r.intervalo_n} dias`;
   if (r.recorrencia === 'a_cada_n_semanas') return r.intervalo_n === 1 ? '1× por semana' : `a cada ${r.intervalo_n} semanas`;
+  if (r.depois_da_tpa) return 'no dia seguinte à TPA';
   return r.proxima_em ? `uma vez, em ${rDia(new Date(r.proxima_em).getTime())}` : 'uma vez';
 }
 

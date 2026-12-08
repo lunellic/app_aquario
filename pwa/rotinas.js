@@ -6,7 +6,9 @@
 'use strict';
 
 const ROT_TIPOS = [['dosagem', 'Dosagem'], ['tpa', 'TPA'], ['teste', 'Teste'], ['manutencao', 'Manutenção'], ['outro', 'Outro']];
-const ROT_RECS = [['diaria', 'Todo dia'], ['dias_da_semana', 'Dias da semana'], ['a_cada_n_dias', 'A cada N dias'], ['a_cada_n_semanas', 'A cada N semanas'], ['unica', 'Uma vez só']];
+// 'depois_tpa' nao e uma recorrencia do banco: grava 'unica' com depois_da_tpa, e o banco marca a
+// data sozinho no dia seguinte a cada TPA feita (migration 18)
+const ROT_RECS = [['diaria', 'Todo dia'], ['dias_da_semana', 'Dias da semana'], ['a_cada_n_dias', 'A cada N dias'], ['a_cada_n_semanas', 'A cada N semanas'], ['depois_tpa', 'Dia seguinte à TPA'], ['unica', 'Uma vez só']];
 const ROT_DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 
 const rotHora = (h) => (h || '20:00').slice(0, 5);
@@ -19,6 +21,7 @@ function rotQuando(r) {
   else if (r.recorrencia === 'dias_da_semana') q = (r.dias_semana || []).map((d) => ROT_DIAS[d - 1]).join(', ') || 'sem dia';
   else if (r.recorrencia === 'a_cada_n_dias') q = `a cada ${r.intervalo_n} dia${r.intervalo_n === 1 ? '' : 's'}`;
   else if (r.recorrencia === 'a_cada_n_semanas') q = `a cada ${r.intervalo_n} semana${r.intervalo_n === 1 ? '' : 's'}`;
+  else if (r.depois_da_tpa) q = 'dia seguinte à TPA';
   else q = 'uma vez';
   if (r.proxima_em && r.recorrencia !== 'diaria' && r.recorrencia !== 'dias_da_semana') q += ` · próxima ${rotDia(new Date(r.proxima_em).getTime())}`;
   q += r.com_horario === false ? ' · sem horário' : ` · ${rotHora(r.horario)}`;
@@ -87,7 +90,7 @@ function desenharRotinas(caixa) {
 function folhaRotina(r) {
   abrirFolha(r ? 'Editar rotina' : 'Nova rotina', (c) => {
     let tipo = r ? r.tipo : 'dosagem';
-    let rec = r ? r.recorrencia : 'diaria';
+    let rec = r ? (r.depois_da_tpa ? 'depois_tpa' : r.recorrencia) : 'diaria';
     let dias = r && r.dias_semana ? [...r.dias_semana] : [];
     let produto = r ? r.product_id : null;
     let equip = r ? r.equipment_id : null;
@@ -168,8 +171,9 @@ function folhaRotina(r) {
         });
       }
       const intervalo = rec === 'a_cada_n_dias' || rec === 'a_cada_n_semanas';
-      caixaInt.style.display = intervalo || rec === 'unica' ? '' : 'none';
+      caixaInt.style.display = intervalo || rec === 'unica' || rec === 'depois_tpa' ? '' : 'none';
       n.parentNode.style.display = intervalo ? '' : 'none';
+      proxima.parentNode.firstChild.textContent = rec === 'depois_tpa' ? 'Próxima vez (depois, a data se marca sozinha a cada TPA feita)' : 'Próxima em (ou o dia, se for uma vez só)';
       n.parentNode.firstChild.textContent = rec === 'a_cada_n_semanas' ? 'A cada quantas semanas' : 'A cada quantos dias';
       hora.style.display = comH.checked ? '' : 'none';
       dicaHora.style.display = comH.checked ? 'none' : '';
@@ -186,16 +190,17 @@ function folhaRotina(r) {
       if (tipo === 'dosagem' && !produto) { toast('Escolha o produto da dosagem.', true); return; }
       if (rec === 'dias_da_semana' && !dias.length) { toast('Escolha pelo menos um dia.', true); return; }
       if (intervalo && !(nn > 0)) { toast('Intervalo inválido.', true); return; }
+      const depoisTpa = rec === 'depois_tpa';
       if ((intervalo || rec === 'unica') && !proxima.value) { toast('Falta a data.', true); return; }
       const h = hora.value || rotHora(r && r.horario);
       const [hh, mm] = h.split(':').map(Number);
       let ancora = null;
-      if (intervalo || rec === 'unica') {
+      if ((intervalo || rec === 'unica' || depoisTpa) && proxima.value) {
         const [y, mo, d] = proxima.value.split('-').map(Number);
         ancora = new Date(y, mo - 1, d, hh, mm).toISOString();
       }
       salvarLinha('routines', r, {
-        titulo: t, tipo, recorrencia: rec,
+        titulo: t, tipo, recorrencia: depoisTpa ? 'unica' : rec, depois_da_tpa: depoisTpa,
         product_id: tipo === 'dosagem' ? produto : null,
         equipment_id: tipo === 'manutencao' ? equip : null,
         dias_semana: rec === 'dias_da_semana' ? dias : null,

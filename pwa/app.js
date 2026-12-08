@@ -779,6 +779,7 @@ function desenharTudo() {
   desenharCabecalho();
   desenharParams();
   desenharHoje();
+  desenharCalPainel();
   desenharResumo();
   desenharRegistrar();
   // as outras abas vivem nos proprios arquivos (graficos.js, financas.js, relatorios.js)

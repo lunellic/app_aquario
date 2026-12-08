@@ -103,31 +103,7 @@ function desenharAgenda(caixa) {
   const itens = agendaDoDia(agDia);
   const lista = el('div', 'lista');
   if (!itens.length) lista.appendChild(el('div', 'vazio', 'Nada marcado neste dia.'));
-  itens.forEach((o) => {
-    const st = o.log ? o.log.status : 'pendente';
-    const resolvido = st === 'feito' || st === 'pulado';
-    const i = el('div', 'item');
-    const [ic, cor] = areaDaRotina(o.rotina.tipo);
-    i.appendChild(selo(ic, resolvido ? '#5B6573' : cor, 30));
-    const c = el('div', 'corpo');
-    c.appendChild(el('div', `titulo${resolvido ? ' feito' : ''}`, o.rotina.titulo));
-    const partes = [hhmm(o.due)];
-    if (resolvido) partes.push(foiAdiada(o.log) ? o.log.observacao.toLowerCase() : st);
-    if (o.rotina.instrucao) partes.push(o.rotina.instrucao);
-    c.appendChild(el('div', 'sub', partes.join(' · ')));
-    i.appendChild(c);
-    // so da para apagar o que foi criado como atividade de uma vez: rotina recorrente se mexe no tablet
-    if (o.rotina.recorrencia === 'unica') {
-      const x = el('button', 'mini', 'Remover');
-      x.onclick = async () => {
-        ocupado(true);
-        try { await apagar('routines', o.rotina.id); await recarregar(); toast('Removida.'); }
-        catch (e) { toast(e.message, true); } finally { ocupado(false); }
-      };
-      i.appendChild(x);
-    }
-    lista.appendChild(i);
-  });
+  itens.forEach((o) => lista.appendChild(linhaDoDia(o)));
   caixa.appendChild(lista);
 
   const b = el('button', 'primary cheio', 'Marcar atividade neste dia');
@@ -158,50 +134,140 @@ function desenharAgenda(caixa) {
   caixa.appendChild(prox);
 }
 
-/** Atividade de uma vez so num dia: vira rotina com recorrencia "unica", como no tablet. */
-function folhaAtividade(dia) {
+/**
+ * Atividade de uma vez so num dia: vira rotina com recorrencia "unica", como no tablet. Comeca sem
+ * horario (vale o dia todo); horario so se ele ligar. `depois` roda apos salvar.
+ */
+function folhaAtividade(dia, depois) {
   const rotulo = dia.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  abrirFolha(rotulo.charAt(0).toUpperCase() + rotulo.slice(1), (c) => {
+  abrirFolha(`Nova atividade: ${rotulo}`, (c) => {
     let tipo = 'manutencao';
-    const titulo = document.createElement('input');
-    titulo.type = 'text';
-    titulo.placeholder = 'O que fazer neste dia';
-    const hora = document.createElement('input');
-    hora.type = 'time';
-    hora.value = '19:00';
-    const instr = document.createElement('input');
-    instr.type = 'text';
-    instr.placeholder = 'Observação (opcional)';
+    const titulo = campo(c, 'O que fazer', '', 'text', 'ex.: limpar o skimmer');
+    titulo.id = 'ativ-titulo';
     const lt = el('div', 'chips');
     const pinta = () => chips(lt, TIPOS_ATIV, tipo, (v) => { tipo = v; pinta(); });
     pinta();
-
-    const lh = el('label');
-    lh.appendChild(el('span', null, 'Horário'));
-    lh.appendChild(hora);
-    [titulo, lt, lh, instr].forEach((x) => c.appendChild(x));
+    c.appendChild(lt);
+    const lh = el('label', 'linha-chave');
+    const comH = document.createElement('input');
+    comH.type = 'checkbox';
+    comH.id = 'ativ-com-hora';
+    lh.appendChild(comH);
+    lh.appendChild(el('span', null, 'Com horário'));
+    c.appendChild(lh);
+    const hora = document.createElement('input');
+    hora.type = 'time';
+    hora.id = 'ativ-hora';
+    hora.value = '19:00';
+    hora.style.display = 'none';
+    c.appendChild(hora);
+    const dica = el('div', 'sub', 'Sem horário: vale o dia todo e só atrasa depois da meia-noite.');
+    c.appendChild(dica);
+    comH.onchange = () => { hora.style.display = comH.checked ? '' : 'none'; dica.style.display = comH.checked ? 'none' : ''; };
+    const instr = campo(c, 'Observação (opcional)', '', 'text');
 
     const b = el('button', 'primary', 'Marcar');
+    b.id = 'ativ-salvar';
     b.onclick = async () => {
       if (!titulo.value.trim()) { toast('O que fazer?', true); return; }
-      ocupado(true);
-      try {
-        const [hh, mm] = (hora.value || '19:00').split(':').map(Number);
-        const quando = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), hh || 0, mm || 0);
-        await inserir('routines', {
-          titulo: titulo.value.trim(),
-          tipo,
-          recorrencia: 'unica',
-          horario: `${String(hh || 0).padStart(2, '0')}:${String(mm || 0).padStart(2, '0')}:00`,
-          proxima_em: quando.toISOString(),
-          instrucao: instr.value.trim() || null,
-          ativa: true,
-        });
-        await recarregar();
-        fecharFolha();
-        toast('Marcado.');
-      } catch (err) { toast(`Não salvou: ${err.message}`, true); } finally { ocupado(false); }
+      // sem horario, a hora so compoe a data interna (o dia e o que vale)
+      const [hh, mm] = (comH.checked && hora.value ? hora.value : '19:00').split(':').map(Number);
+      const quando = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), hh || 0, mm || 0);
+      const ok = await gravar(() => inserir('routines', {
+        titulo: titulo.value.trim(), tipo, recorrencia: 'unica',
+        horario: `${String(hh || 0).padStart(2, '0')}:${String(mm || 0).padStart(2, '0')}`,
+        com_horario: comH.checked, proxima_em: quando.toISOString(),
+        instrucao: instr.value.trim() || null, ativa: true,
+      }), 'Marcado.');
+      if (ok) (depois || fecharFolha)();
     };
     c.appendChild(b);
   });
+}
+
+/** Linha de uma ocorrencia do dia: tocar abre a rotina para mexer. */
+function linhaDoDia(o) {
+  const st = o.log ? o.log.status : 'pendente';
+  const resolvido = st === 'feito' || st === 'pulado';
+  const i = el('div', 'item clicavel');
+  const [ic, cor] = areaDaRotina(o.rotina.tipo);
+  i.appendChild(selo(ic, resolvido ? '#5B6573' : cor, 30));
+  const c = el('div', 'corpo');
+  c.appendChild(el('div', `titulo${resolvido ? ' feito' : ''}`, o.rotina.titulo));
+  const partes = [o.rotina.com_horario === false ? 'sem horário' : hhmm(o.due)];
+  if (resolvido) partes.push(foiAdiada(o.log) ? o.log.observacao.toLowerCase() : st === 'feito' ? 'feito' : 'pulado');
+  if (o.rotina.recorrencia !== 'unica' || o.rotina.depois_da_tpa) partes.push(rotQuando(o.rotina).split(' · ')[0]);
+  if (o.rotina.instrucao) partes.push(o.rotina.instrucao);
+  c.appendChild(el('div', 'sub', partes.join(' · ')));
+  i.appendChild(c);
+  i.appendChild(el('span', 'medicao-seta', '›'));
+  i.onclick = () => folhaRotina(o.rotina);
+  return i;
+}
+
+/** Um dia em folha: o que esta marcado nele (tocar edita) e o botao de marcar atividade. */
+function folhaDia(dia) {
+  const rotulo = dia.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  abrirFolha(rotulo.charAt(0).toUpperCase() + rotulo.slice(1), (c) => {
+    const itens = agendaDoDia(dia);
+    const lista = el('div', 'lista');
+    if (!itens.length) lista.appendChild(el('div', 'vazio', 'Nada marcado neste dia.'));
+    itens.forEach((o) => lista.appendChild(linhaDoDia(o)));
+    c.appendChild(lista);
+    const b = el('button', 'primary', 'Adicionar atividade neste dia');
+    b.id = 'dia-adicionar';
+    b.onclick = () => folhaAtividade(dia, () => folhaDia(dia));
+    c.appendChild(b);
+  });
+}
+
+let calPainelMes = null;
+
+/** Calendario do mes no Painel, embaixo da rotina: tocar num dia abre a folha do dia. */
+function desenharCalPainel() {
+  const caixa = $('#cal-painel');
+  if (!caixa) return;
+  caixa.innerHTML = '';
+  const hoje = new Date();
+  hoje.setHours(0, 0, 0, 0);
+  if (!calPainelMes) calPainelMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  const topo = el('div', 'nav-mes');
+  const ant = el('button', 'mini', '‹');
+  ant.onclick = () => { calPainelMes = new Date(calPainelMes.getFullYear(), calPainelMes.getMonth() - 1, 1); desenharCalPainel(); };
+  const dep = el('button', 'mini', '›');
+  dep.onclick = () => { calPainelMes = new Date(calPainelMes.getFullYear(), calPainelMes.getMonth() + 1, 1); desenharCalPainel(); };
+  const nome = calPainelMes.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  const t = el('div', 'nav-mes-txt');
+  const bt = el('button', 'mes-pilula', nome.charAt(0).toUpperCase() + nome.slice(1));
+  bt.onclick = () => { calPainelMes = new Date(hoje.getFullYear(), hoje.getMonth(), 1); desenharCalPainel(); };
+  t.appendChild(bt);
+  topo.appendChild(ant);
+  topo.appendChild(t);
+  topo.appendChild(dep);
+  caixa.appendChild(topo);
+  const grade = el('div', 'mes compacto');
+  DIAS_CAB.forEach((d) => grade.appendChild(el('div', 'mes-cab', d.charAt(0))));
+  const primeiro = new Date(calPainelMes.getFullYear(), calPainelMes.getMonth(), 1);
+  const inicio = new Date(primeiro);
+  inicio.setDate(1 - primeiro.getDay());
+  // so as semanas que o mes ocupa (5 ou 6), para nao ocupar tela a toa
+  const semanas = Math.ceil((primeiro.getDay() + new Date(calPainelMes.getFullYear(), calPainelMes.getMonth() + 1, 0).getDate()) / 7);
+  for (let i = 0; i < semanas * 7; i++) {
+    const d = new Date(inicio);
+    d.setDate(inicio.getDate() + i);
+    const fora = d.getMonth() !== calPainelMes.getMonth();
+    const cel = el('button', `mes-dia${fora ? ' fora' : ''}${mesmoDia(d, hoje) ? ' hoje' : ''}`);
+    cel.dataset.dia = chaveDia(d);
+    cel.appendChild(el('span', 'mes-num', String(d.getDate())));
+    const pontos = el('span', 'mes-pontos');
+    [...new Set(agendaDoDia(d).map((o) => o.rotina.tipo))].slice(0, 4).forEach((tp) => {
+      const pt = el('span', 'mes-ponto');
+      pt.style.background = areaDaRotina(tp)[1];
+      pontos.appendChild(pt);
+    });
+    cel.appendChild(pontos);
+    cel.onclick = () => folhaDia(d);
+    grade.appendChild(cel);
+  }
+  caixa.appendChild(grade);
 }

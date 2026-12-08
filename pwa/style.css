@@ -663,3 +663,8 @@ label.passo-coral input { flex: none; margin-top: 2px; }
 #busca-animal { width: 100%; margin: 8px 0; }
 /* botao de texto (apagar, pular): .ghost sozinho e o estilo dos botoes de icone, com letra de 22px */
 button.ghost.texto, button.ghost.perigo:not(.mini) { font-size: 15px; padding: 12px; width: 100%; }
+
+/* calendario do Painel: mais baixo que o da Agenda */
+#cal-painel { margin-top: 14px; }
+.mes.compacto .mes-dia { min-height: 40px; padding: 4px 0; }
+.mes.compacto .mes-cab { padding-bottom: 2px; }

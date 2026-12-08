@@ -46,6 +46,7 @@ export function frequencia(r: Row): string {
   }
   if (r.recorrencia === "a_cada_n_dias") return Number(r.intervalo_n) === 1 ? "todo dia" : `a cada ${r.intervalo_n} dias`;
   if (r.recorrencia === "a_cada_n_semanas") return Number(r.intervalo_n) === 1 ? "toda semana" : `a cada ${r.intervalo_n} semanas`;
+  if (r.depois_da_tpa) return "no dia seguinte à TPA";
   return "uma vez";
 }
 
