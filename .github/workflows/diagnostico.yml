@@ -26,12 +26,26 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
-      - name: Rotinas de teste e TPA (temporario)
+      - name: Teste do gatilho pos-TPA, sem gravar (temporario)
         continue-on-error: true
         run: |
-          q="select left(id::text,8) as id, titulo, tipo, recorrencia, dias_semana, intervalo_n, horario, com_horario, ativa, to_char(proxima_em at time zone 'America/Sao_Paulo','Dy DD/MM HH24:MI') as proxima, left(coalesce(instrucao,''),80) as instr from public.routines where deleted_at is null and (tipo in ('teste','tpa') or titulo ilike '%teste%' or titulo ilike '%tpa%') order by ativa desc, tipo, titulo"
+          q=$(cat <<'SQL'
+          do $t$ declare tid uuid; uid uuid; tpa uuid; a text; b text; c text; begin
+          select id, user_id into tid, uid from public.routines where left(id::text,8) = 'da539725';
+          select id into tpa from public.routines where left(id::text,8) = '1f631a09';
+          update public.routines set recorrencia = 'unica', dias_semana = null, depois_da_tpa = true, com_horario = false, proxima_em = timestamptz '2026-12-08 15:00-03' where id = tid;
+          insert into public.routine_logs (user_id, routine_id, previsto_para, status, feito_em) values (uid, tpa, timestamptz '2026-12-09 19:00-03', 'feito', timestamptz '2026-12-09 21:10-03');
+          select to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') into a from public.routines where id = tid;
+          insert into public.water_changes (user_id, feita_em, litros) values (uid, timestamptz '2026-12-01 20:00-03', 10);
+          select to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') into b from public.routines where id = tid;
+          insert into public.water_changes (user_id, feita_em, litros) values (uid, timestamptz '2026-12-13 23:30-03', 10);
+          select to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') into c from public.routines where id = tid;
+          raise exception 'RESULTADO apos_tpa_log=% tpa_antiga=% tpa_registrada=%', a, b, c;
+          end $t$;
+          SQL
+          )
           jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
-          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json | jq -c '.[]'
+          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json | grep -o 'RESULTADO[^"\\]*'
 
       - name: Ler o diario
         continue-on-error: true
