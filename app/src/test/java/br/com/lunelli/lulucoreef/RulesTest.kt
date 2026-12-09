@@ -769,3 +769,14 @@ class DipsTest {
         assertEquals(25.0, d.ml(d.REEF_DIP, 1000.0, 1.0) * d.REEF_DIP.gotasPorMl!!, 1e-9)
     }
 }
+
+class KitSemanalTest {
+    @Test fun pedidosPeloTitulo() {
+        val p = br.com.lunelli.lulucoreef.domain.Params
+        assertEquals(listOf("kh", "ca", "mg", "salinidade", "no3", "po4"), p.pedidosPeloTeste("Testes: KH, Ca, Mg, salinidade, NO3 e PO4"))
+        assertEquals(listOf("kh", "ca", "mg", "salinidade"), p.pedidosPeloTeste("Testes KH, Ca, Mg e salinidade"))
+        assertEquals(listOf("no3", "po4"), p.pedidosPeloTeste("Nitrato e fosfato"))
+        assertEquals(listOf("kh", "ca", "mg"), p.pedidosPeloTeste("Testes da semana"))
+        assertEquals("NYOS", p.kit("po4"))
+    }
+}

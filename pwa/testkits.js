@@ -222,7 +222,9 @@ function folhaMedir(p) {
       if (p === 'salinidade') v = salinidade(v);
       const em = quando.valor();
       if (!em) { toast('Data inválida.', true); return; }
-      const ok = await gravar(() => inserir('water_tests', [{ medido_em: em, parametro: p, valor: v, unidade: UNIDADES[p] || '', baixa_confianca: baixa.checked, observacao: texto(obs) }]), `${ROTULOS[p]} salvo.`);
+      let fechou = 0;
+      const ok = await gravar(async () => { await inserir('water_tests', [{ medido_em: em, parametro: p, valor: v, unidade: UNIDADES[p] || '', kit: KIT_DE[p] || null, baixa_confianca: baixa.checked, observacao: texto(obs) }]); await recarregar(); fechou = await fecharTestesFeitos(); }, `${ROTULOS[p]} salvo.`);
+      if (ok && fechou) toast(`${ROTULOS[p]} salvo. Kit de testes de hoje marcado como feito.`);
       if (ok) fecharFolha();
     };
     c.appendChild(s);

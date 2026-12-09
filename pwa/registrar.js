@@ -164,12 +164,15 @@ function formTeste(c, aoSalvar) {
       let v = numero(entradas[p].value);
       if (v == null || v < 0) { ruim = p; return; }
       if (p === 'salinidade') v = salinidade(v);
-      linhas.push({ medido_em: em, parametro: p, valor: v, unidade: UNIDADES[p] || '', baixa_confianca: baixa.checked, observacao: texto(obs) });
+      linhas.push({ medido_em: em, parametro: p, valor: v, unidade: UNIDADES[p] || '', kit: KIT_DE[p] || null, baixa_confianca: baixa.checked, observacao: texto(obs) });
     });
     if (ruim) { toast(`${ROTULOS[ruim]}: valor inválido.`, true); return; }
     if (!linhas.length) { toast('Preencha pelo menos um parâmetro.', true); return; }
     const n = linhas.length;
-    if (await gravar(() => inserir('water_tests', linhas), `${n} ${n > 1 ? 'medições salvas' : 'medição salva'}.`)) aoSalvar();
+    let fechou = 0;
+    const ok = await gravar(async () => { await inserir('water_tests', linhas); await recarregar(); fechou = await fecharTestesFeitos(); }, `${n} ${n > 1 ? 'medições salvas' : 'medição salva'}.`);
+    if (ok && fechou) toast(`${n} ${n > 1 ? 'medições salvas' : 'medição salva'}. Kit de testes de hoje marcado como feito.`);
+    if (ok) aoSalvar();
   };
   c.appendChild(s);
 

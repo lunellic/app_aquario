@@ -352,8 +352,10 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
                 BigButton("Feito", Modifier.weight(1.1f), color = Luluco.Pool) {
                     when {
                         o.routine.tipo == "tpa" -> nav.go(Screen.TpaForm(occurrence = o))
-                        // teste sem medicoes de hoje: abre as roletas; quando KH, Ca e Mg forem salvos, a rotina se marca sozinha
-                        o.routine.tipo == "teste" && !vm.testsDoneToday(o.routine) -> nav.go(Screen.TestForm())
+                        // teste sem medicoes de hoje: abre as roletas; quando todos os parametros que ela pede
+                        // forem salvos, a rotina se marca sozinha
+                        o.routine.tipo == "teste" && !vm.testsDoneToday(o.routine) ->
+                            nav.go(Screen.TestForm(todos = br.com.lunelli.lulucoreef.domain.Params.pedidosPeloTeste(o.routine.titulo).any { it in br.com.lunelli.lulucoreef.domain.Params.OPTIONAL }))
                         else -> vm.markDone(o)
                     }
                 }

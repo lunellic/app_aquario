@@ -41,6 +41,7 @@ db.semear('routines', [
     {'id': 'r-roids', 'titulo': 'Reef Roids da noite', 'tipo': 'dosagem', 'product_id': 'p4', 'recorrencia': 'dias_da_semana', 'dias_semana': [DOW], 'horario': '23:50:00', 'com_horario': True, 'ativa': True, 'instrucao': 'uma pitada'},
     {'id': 'r-vidro', 'titulo': 'Limpar o vidro', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_dias', 'intervalo_n': 3, 'proxima_em': iso(0, 9), 'horario': '19:00:00', 'com_horario': False, 'ativa': True},
     {'id': 'r-alim', 'titulo': 'Alimentar os peixes', 'tipo': 'outro', 'recorrencia': 'diaria', 'horario': '12:00:00', 'com_horario': False, 'ativa': True}])
+db.semear('routines', [{'id': 'r-kit', 'titulo': 'Testes: KH, Ca, Mg, salinidade, NO3 e PO4', 'tipo': 'teste', 'recorrencia': 'unica', 'depois_da_tpa': True, 'horario': '15:00:00', 'com_horario': False, 'proxima_em': iso(0, 18), 'ativa': True}])
 db.semear('routine_logs', [
     {'id': 'lg1', 'routine_id': 'r-carv', 'previsto_para': iso(8, 22), 'status': 'feito', 'feito_em': iso(8, 23)},
     {'id': 'lg2', 'routine_id': 'r-carv', 'previsto_para': iso(36, 22), 'status': 'pulado'},
@@ -133,6 +134,13 @@ with sync_playwright() as p:
         ok(gm.strftime('%d %H:%M') == ontem.strftime('%d %H:%M'), 'data escolhida nao foi a gravada: %s' % gm)
     ok(not folha_aberta(), 'folha nao fechou depois de salvar')
 
+    sec('Kit semanal de testes: marca sozinho quando os seis forem medidos')
+    aba('painel')
+    kit = lambda: pg.locator('#hoje .item', has_text='Testes: KH, Ca, Mg').first
+    ok(kit().count() == 1, 'rotina do kit semanal nao aparece hoje')
+    t0 = kit().inner_text()
+    ok('falta medir: KH, Cálcio, Magnésio, Salinidade, NO3, PO4' in t0, 'kit sem o que falta medir: ' + t0)
+    ok(not [l for l in db.vivos('routine_logs') if l['routine_id'] == 'r-kit'], 'kit nao pode estar feito antes de medir tudo')
     sec('Registrar: teste com varios parametros')
     aba('registrar')
     pg.fill('#teste-kh', '8,1'); pg.fill('#teste-ca', '430'); pg.fill('#teste-salinidade', '25')
@@ -154,6 +162,21 @@ with sync_playwright() as p:
     pg.fill('#teste-kh', '')
     foto('registrar_teste', True)
 
+    sec('Kit semanal: falta NO3 e PO4, depois fecha')
+    aba('painel')
+    t1 = kit().inner_text()
+    ok('falta medir: Magnésio, NO3, PO4' in t1, 'depois de KH, Ca e sal deveria faltar Mg, NO3 e PO4: ' + t1)
+    ok(not [l for l in db.vivos('routine_logs') if l['routine_id'] == 'r-kit'], 'kit marcado feito antes de medir NO3 e PO4')
+    aba('registrar'); pg.click('#r-abas .seg-item:has-text("Teste")'); W(250)
+    pg.fill('#teste-no3', '5'); pg.fill('#teste-po4', '0,08'); pg.fill('#teste-mg', '1300')
+    pg.click('#salvar-teste'); W(1200)
+    lk = [l for l in db.vivos('routine_logs') if l['routine_id'] == 'r-kit']
+    ok(len(lk) == 1 and lk[0]['status'] == 'feito', 'kit nao se marcou feito depois dos seis: %r' % lk)
+    ok('Kit de testes de hoje marcado como feito' in toast(), 'sem aviso de kit feito: ' + toast())
+    kn = [t for t in db.vivos('water_tests') if t['parametro'] in ('no3', 'po4')][-2:]
+    ok(all(t['kit'] == 'NYOS' for t in kn) and all(t['kit'] == 'Aquaforest' for t in db.vivos('water_tests') if t['parametro'] == 'mg' and t.get('kit')), 'kit das medicoes errado: %r' % [(t['parametro'], t['kit']) for t in kn])
+    aba('painel'); ok('feito' in kit().inner_text(), 'kit nao aparece como feito no painel')
+    aba('registrar')
     sec('Registrar: TPA completa')
     pg.click('#r-abas .seg-item:has-text("TPA")'); W(250)
     R = '#registrar'
@@ -431,7 +454,7 @@ with sync_playwright() as p:
     ok(len(db.vivos('water_tests')) == nt, '')
     S = '#mais'
     # Mg: o ultimo confiavel virou calcio na correcao acima, entao sobra o 1200
-    ok(campo('Valor atual', S).input_value() == '1200', 'correcao nao trouxe o ultimo Mg: ' + campo('Valor atual', S).input_value())
+    ok(campo('Valor atual', S).input_value() == '1300', 'correcao nao trouxe o ultimo Mg: ' + campo('Valor atual', S).input_value())
     campo('Valor atual', S).fill('1290'); W(150)
     t = pg.inner_text('#mais')
     ok('63 g no total' in t and 'Divida em 2 dias: 31 g por dia' in t, 'correcao de Mg errada')

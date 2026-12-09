@@ -30,7 +30,24 @@ object Params {
     }
 
     fun kit(p: String) = when (p) {
-        "kh", "ca", "mg" -> "Aquaforest"; else -> null
+        "kh", "ca", "mg" -> "Aquaforest"; "no3", "po4" -> "NYOS"; else -> null
+    }
+
+    /**
+     * Parametros que uma rotina de teste pede, pelo titulo: "Testes: KH, Ca, Mg, salinidade, NO3 e
+     * PO4" pede os seis. Sem nenhum no titulo, vale KH, Ca e Mg. Quando todos foram medidos no dia,
+     * a rotina se marca sozinha como feita (tablet e celular; o celular tem a mesma regra em app.js).
+     */
+    fun pedidosPeloTeste(titulo: String): List<String> {
+        val t = titulo.lowercase()
+        return listOfNotNull(
+            "kh".takeIf { Regex("\\bkh\\b").containsMatchIn(t) },
+            "ca".takeIf { Regex("\\bca\\b|cálcio|calcio").containsMatchIn(t) },
+            "mg".takeIf { Regex("\\bmg\\b|magn").containsMatchIn(t) },
+            "salinidade".takeIf { "salin" in t },
+            "no3".takeIf { Regex("\\bno3\\b|nitrato").containsMatchIn(t) },
+            "po4".takeIf { Regex("\\bpo4\\b|fosfato").containsMatchIn(t) },
+        ).ifEmpty { listOf("kh", "ca", "mg") }
     }
 
     /** Valor fora do plausivel: o formulario pede confirmacao antes de salvar. */

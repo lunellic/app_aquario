@@ -89,12 +89,13 @@ private fun SaveRow(enabled: Boolean, onDelete: (() -> Unit)?, onSave: () -> Uni
 
 /** Teste: KH, Ca, Mg e salinidade de uma vez (cada um opcional); NO3 e PO4 atras de "mais parametros". */
 @Composable
-fun TestForm(vm: MainViewModel, nav: Nav, edit: WaterTest?, only: String? = null) {
+fun TestForm(vm: MainViewModel, nav: Nav, edit: WaterTest?, only: String? = null, todos: Boolean = false) {
     val params = if (edit != null) listOf(edit.parametro) else if (only != null) listOf(only) else Params.ALL
     val values = remember { mutableStateMapOf<String, String>().apply { if (edit != null) put(edit.parametro, Params.format(edit.parametro, edit.valor)) } }
     var at by remember { mutableLongStateOf(edit?.medidoEm ?: System.currentTimeMillis()) }
     var obs by remember { mutableStateOf(edit?.observacao.orEmpty()) }
-    var more by remember { mutableStateOf(false) }
+    // aberto pela rotina do kit semanal (que pede NO3 e PO4): ja vem com os seis parametros
+    var more by remember { mutableStateOf(todos) }
     var lowConfidence by remember { mutableStateOf(edit?.baixaConfianca ?: false) }
     var confirmAbsurd by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }

@@ -585,6 +585,11 @@ function desenharHoje() {
     if (o.rotina.tipo === 'dosagem' && prod) {
       const q = doseDe(prod, volume());
       if (q != null) partes.push(`${(Math.round(q * 100) / 100).toString().replace('.', ',')} ${prod.dose_unidade || ''}`.trim());
+    } else if (o.rotina.tipo === 'teste' && !resolvido) {
+      // o kit da semana: o que ainda falta medir hoje (medindo tudo, ela se marca sozinha)
+      const medidos = medidosHoje();
+      const falta = pedidosPeloTeste(o.rotina.titulo).filter((p) => !medidos.has(p));
+      partes.push(falta.length ? `falta medir: ${falta.map((p) => ROTULOS[p]).join(', ')}` : 'tudo medido');
     } else if (o.rotina.instrucao) partes.push(o.rotina.instrucao);
     corpo.appendChild(el('div', 'sub', partes.join(' · ')));
     // o estado sai do texto e vira pilula
@@ -706,6 +711,44 @@ function folhaAdiar(o) {
     pular.onclick = async () => { await marcar(o, 'pulado'); fecharFolha(); };
     c.appendChild(pular);
   });
+}
+
+// ---------------------------------------------------------------- kit de testes
+
+const KIT_DE = { kh: 'Aquaforest', ca: 'Aquaforest', mg: 'Aquaforest', no3: 'NYOS', po4: 'NYOS' };
+
+/**
+ * Parametros que uma rotina de teste pede, pelo titulo ("Testes: KH, Ca, Mg, salinidade, NO3 e
+ * PO4" pede os seis; sem nenhum, KH, Ca e Mg). Mesma regra do tablet (Params.pedidosPeloTeste).
+ */
+function pedidosPeloTeste(titulo) {
+  const t = String(titulo || '').toLowerCase();
+  const p = [
+    /\bkh\b/.test(t) && 'kh', /\bca\b|cálcio|calcio/.test(t) && 'ca', /\bmg\b|magn/.test(t) && 'mg',
+    t.includes('salin') && 'salinidade', /\bno3\b|nitrato/.test(t) && 'no3', /\bpo4\b|fosfato/.test(t) && 'po4',
+  ].filter(Boolean);
+  return p.length ? p : ['kh', 'ca', 'mg'];
+}
+
+/** Parametros medidos no dia de hoje (qualquer leitura, inclusive a duvidosa: o teste foi feito). */
+function medidosHoje() {
+  const hoje = diaDe(Date.now()).getTime();
+  return new Set(dados.testes.filter((t) => diaDe(new Date(t.medido_em).getTime()).getTime() === hoje).map((t) => t.parametro));
+}
+
+/**
+ * Depois de salvar medicoes: a rotina de teste aberta hoje cujos parametros ja foram todos medidos
+ * hoje vira "feito" sozinha, como no tablet. Devolve quantas fechou.
+ */
+async function fecharTestesFeitos() {
+  const medidos = medidosHoje();
+  const abertas = ocorrenciasDeHoje(dados.rotinas, dados.logs, Date.now())
+    .filter((o) => o.rotina.tipo === 'teste' && (!o.log || o.log.status === 'adiado') && pedidosPeloTeste(o.rotina.titulo).every((p) => medidos.has(p)));
+  for (const o of abertas) {
+    await inserir('routine_logs', { routine_id: o.rotina.id, previsto_para: new Date(o.due).toISOString(), status: 'feito', feito_em: new Date().toISOString() });
+  }
+  if (abertas.length) await recarregar();
+  return abertas.length;
 }
 
 async function marcar(o, status, retroativo = false) {

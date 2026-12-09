@@ -150,7 +150,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun save(x: WaterTest) { persist(db.waterTests(), x.copy(updatedAt = ts(), pending = true)); scheduleTestCheck() }
 
     private var testCheck: kotlinx.coroutines.Job? = null
-    /** Depois de salvar medicoes: se KH, Ca e Mg (os que a rotina de teste pede) ja foram medidos hoje, a rotina de teste de hoje vira "feito". */
+    /** Depois de salvar medicoes: se todos os parametros que a rotina de teste pede (pelo titulo) ja foram medidos hoje, ela vira "feito". */
     private fun scheduleTestCheck() {
         testCheck?.cancel()
         testCheck = viewModelScope.launch {
@@ -173,9 +173,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun testsDoneToday(r: br.com.lunelli.lulucoreef.data.Routine): Boolean {
-        val t = r.titulo.lowercase()
-        val pedidos = listOfNotNull("kh".takeIf { "kh" in t }, "ca".takeIf { Regex("\\bca\\b|cálcio|calcio").containsMatchIn(t) }, "mg".takeIf { Regex("\\bmg\\b|magn").containsMatchIn(t) })
-            .ifEmpty { listOf("kh", "ca", "mg") }
+        val pedidos = br.com.lunelli.lulucoreef.domain.Params.pedidosPeloTeste(r.titulo)
         val today = java.time.LocalDate.now(zone)
         val medidos = tests.value.filter { java.time.Instant.ofEpochMilli(it.medidoEm).atZone(zone).toLocalDate() == today }.map { it.parametro }.toSet()
         return pedidos.all { it in medidos }
