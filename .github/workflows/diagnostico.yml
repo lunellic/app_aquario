@@ -26,6 +26,23 @@ jobs:
       PROJECT_REF: gzfkcryebczjmuzckxuv
       LINHAS: ${{ github.event.inputs.linhas || '80' }}
     steps:
+      - name: Agenda - tira Refazer testes e ajusta o kit (temporario)
+        continue-on-error: true
+        run: |
+          q=$(cat <<'SQL'
+          with fora as (
+            update public.routines set deleted_at = now(), updated_at = now()
+            where left(id::text,8) = '6dabe264' and titulo = 'Refazer testes' and deleted_at is null returning 1),
+          kit as (
+            update public.routines set updated_at = now(),
+              instrucao = 'Kit semanal, no dia seguinte à TPA: KH, cálcio e magnésio (Aquaforest), salinidade, nitrato e fosfato (NYOS). Registrando os seis no mesmo dia, a tarefa se marca sozinha como feita. A data se marca sozinha quando a TPA é marcada como feita.'
+            where left(id::text,8) = 'da539725' and deleted_at is null returning to_char(proxima_em at time zone 'America/Sao_Paulo', 'DD/MM') as quando)
+          select (select count(*) from fora) as refazer_testes_removida, (select quando from kit) as kit_quando
+          SQL
+          )
+          jq -n --arg q "$q" '{query: $q}' > /tmp/q.json
+          curl -sS -X POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @/tmp/q.json; echo
+
       - name: Ler o diario
         continue-on-error: true
         run: |
