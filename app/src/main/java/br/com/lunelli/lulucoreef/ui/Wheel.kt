@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.sp
 import br.com.lunelli.lulucoreef.domain.Params
 import kotlin.math.abs
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
 /** Faixa e passo da roleta de cada parametro. */
@@ -68,8 +67,10 @@ fun WheelPicker(items: List<String>, index: Int, onIndex: (Int) -> Unit, modifie
         snapshotFlow { state.isScrollInProgress }.collect { moving -> if (moving) touch() }
     }
     LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }.collectLatest { moving ->
-            if (moving) return@collectLatest
+        // collect, e nao collectLatest: a propria animacao de encaixe liga o "em movimento", e o
+        // collectLatest cancelaria o encaixe que ele mesmo comecou, para sempre.
+        snapshotFlow { state.isScrollInProgress }.collect { moving ->
+            if (moving) return@collect
             val alvo = centro
             // O valor e entregue ANTES de encaixar. Antes era depois, e tocar na roleta de novo
             // durante a animacao de encaixe (girar, soltar, girar) interrompia a animacao com uma
