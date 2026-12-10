@@ -803,15 +803,14 @@ class UltimoRegistroTest {
             products = listOf(br.com.lunelli.lulucoreef.data.Product(id = "p1", nome = "All-For-Reef")),
             routines = emptyList(), logs = emptyList(), events = emptyList(), cases = emptyList(),
         )
-        val S = br.com.lunelli.lulucoreef.domain.ReportSection
-        val t = br.com.lunelli.lulucoreef.domain.buildUltimoRegistro(d, em("2026-12-10", "17:00"), zone, setOf(S.TESTES, S.TPAS, S.PRODUTOS))
+        val t = br.com.lunelli.lulucoreef.domain.buildUltimoRegistro(d, em("2026-12-10", "17:00"), zone, setOf(br.com.lunelli.lulucoreef.domain.ReportSection.TESTES, br.com.lunelli.lulucoreef.domain.ReportSection.TPAS, br.com.lunelli.lulucoreef.domain.ReportSection.PRODUTOS))
         assertTrue(t, t.contains("*Último teste* · 10/12 (qui)"))
         assertTrue(t, t.contains("• KH: *8,7 dKH* · 16:32"))
         assertTrue(t, t.contains("• NO3: *8,0 ppm* · 16:58"))
         assertTrue(t, t.contains("• Salinidade: *1,026* · medido em 08/12 às 20:00"))
         assertTrue(t, t.contains("*Última TPA*\n• 09/12 (qua) às 19:10 · 12 L · água nova a 1,025"))
         assertTrue(t, t.contains("*Últimas doses*\n• All-For-Reef: 1,5 ml · 10/12 (qui) às 08:05"))
-        assertTrue(!br.com.lunelli.lulucoreef.domain.buildUltimoRegistro(d, em("2026-12-10", "17:00"), zone, setOf(S.TESTES)).contains("TPA"))
+        assertTrue(!br.com.lunelli.lulucoreef.domain.buildUltimoRegistro(d, em("2026-12-10", "17:00"), zone, setOf(br.com.lunelli.lulucoreef.domain.ReportSection.TESTES)).contains("TPA"))
     }
 }
 
