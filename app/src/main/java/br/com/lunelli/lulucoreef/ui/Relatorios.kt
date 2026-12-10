@@ -18,7 +18,7 @@ import br.com.lunelli.lulucoreef.domain.ReportSection
 import br.com.lunelli.lulucoreef.domain.buildReport
 import java.time.Instant
 
-private val PERIODS = listOf("7" to "7 dias", "30" to "30 dias", "mes" to "Este mês", "mes_passado" to "Mês passado", "90" to "90 dias", "tudo" to "Tudo")
+private val PERIODS = listOf("ultimo" to "Último registro", "7" to "7 dias", "30" to "30 dias", "mes" to "Este mês", "mes_passado" to "Mês passado", "90" to "90 dias", "tudo" to "Tudo")
 
 /** Relatorios: escolhe o periodo e o que entra, ve o texto na tela e manda para o e-mail ou compartilha. */
 @Composable
@@ -46,11 +46,15 @@ fun RelatoriosScreen(vm: MainViewModel) {
     val (from, to) = when (period) {
         "mes" -> today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli() to nowMin
         "mes_passado" -> today.minusMonths(1).withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli() to (today.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1)
+        "ultimo" -> nowMin to nowMin
         "tudo" -> (listOfNotNull(tests.minOfOrNull { it.medidoEm }, changes.minOfOrNull { it.feitaEm }, dosings.minOfOrNull { it.dosadoEm }, events.minOfOrNull { it.ocorridoEm }).minOrNull() ?: nowMin) to nowMin
         else -> today.minusDays(period.toLong()).atStartOfDay(zone).toInstant().toEpochMilli() to nowMin
     }
     val text = remember(period, sections, nowMin, tests, changes, dosings, products, routines, logs, events, cases, tank) {
-        buildReport(ReportData(tank, tests, changes, dosings, products, routines, logs, events, cases), from, to, nowMin, zone, sections)
+        val dados = ReportData(tank, tests, changes, dosings, products, routines, logs, events, cases)
+        // "Ultimo registro" nao tem periodo: e o ultimo teste, a ultima TPA e as ultimas doses, com dia e hora
+        if (period == "ultimo") br.com.lunelli.lulucoreef.domain.buildUltimoRegistro(dados, nowMin, zone, sections)
+        else buildReport(dados, from, to, nowMin, zone, sections)
     }
     val subject = "Luluco Reef - relatório (${PERIODS.first { it.first == period }.second.lowercase()})"
     val sending = "report" in busy
@@ -60,6 +64,7 @@ fun RelatoriosScreen(vm: MainViewModel) {
         SectionTitle("Período")
         ChipRow(PERIODS, period) { period = it; feedback = null }
         SectionTitle("O que entra")
+        if (period == "ultimo") Muted("No último registro valem Testes, TPAs e Produtos usados: o último de cada, com dia e hora.")
         ChipRow(ReportSection.values().map { it.name to it.label }, null, selectedSet = sections.map { it.name }.toSet()) { name ->
             val s = ReportSection.valueOf(name)
             sections = if (s in sections) sections - s else sections + s

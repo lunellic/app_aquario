@@ -139,10 +139,10 @@ function formTeste(c, aoSalvar) {
   const corpo = el('div');
   let kitAtual = 'kh';
   const pintaGuia = () => {
-    chips(chipsKit, [['kh', 'Guia KH'], ['ca', 'Guia Cálcio'], ['mg', 'Guia Magnésio']], kitAtual, (v) => { kitAtual = v; pintaGuia(); });
+    chips(chipsKit, [['kh', 'Guia KH'], ['ca', 'Cálcio'], ['mg', 'Magnésio'], ['no3', 'NO3'], ['po4', 'PO4']], kitAtual, (v) => { kitAtual = v; pintaGuia(); });
     corpo.innerHTML = '';
     const caDigitado = numero(entradas.ca.value);
-    guiaKit(corpo, kitAtual, caDigitado != null ? caDigitado : ultimoCalcio(), (v) => { entradas[kitAtual].value = String(v).replace('.', ','); toast(`${ROTULOS[kitAtual]} preenchido.`); });
+    guiaKit(corpo, kitAtual, caDigitado != null ? caDigitado : ultimoCalcio(), (v) => { entradas[kitAtual].value = String(v).replace('.', ','); });
   };
   guias.appendChild(chipsKit);
   guias.appendChild(corpo);

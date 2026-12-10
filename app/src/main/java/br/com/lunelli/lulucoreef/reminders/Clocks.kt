@@ -66,7 +66,7 @@ object Clocks {
     val ringing: StateFlow<Ringing?> = _ringing
 
     /** Minutos dos botoes fixos do bloco de timer. */
-    val PRESETS = listOf(5, 10, 15, 20, 30)
+    val PRESETS = listOf(5, 10, 15)
 
     // ---------------------------------------------------------------- timers
 

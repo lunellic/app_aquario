@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const REL_PRESETS = [5, 10, 15, 20, 30];
+const REL_PRESETS = [5, 10, 15];
 const REL_DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 let relCaixa = null;
 let relTique = null;
@@ -69,7 +69,7 @@ async function desenharRelogios(caixa) {
   REL_PRESETS.forEach((m) => { const b = el('button', 'chip', `${m} min`); b.onclick = () => iniciar(m); pre.appendChild(b); });
   const outro = el('button', 'chip', 'Outro');
   outro.onclick = () => {
-    const v = Number(prompt('Quantos minutos?', '45'));
+    const v = Number(prompt('Quantos minutos?', '30'));
     if (v > 0 && v <= 24 * 60) iniciar(Math.round(v));
   };
   pre.appendChild(outro);

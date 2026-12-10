@@ -22,7 +22,12 @@ data class KitDeTeste(
     val maximo: Double,
     val acimaDoMaximo: String,
     val tolerancia: String = "Repetindo o teste, o resultado pode variar uma linha da tabela para cima ou para baixo.",
+    /** Dicas de leitura (kits de comparar cor). */
+    val dicas: List<String> = emptyList(),
 ) {
+    /** Kit de comparar cor com cartela (NYOS): nao tem seringa nem tabela; o valor sai da cartela. */
+    val porCor get() = tabela.isEmpty()
+
     /** Valor da leitura; com `recarregou`, a seringa foi recarregada e a leitura e da segunda carga. */
     fun valor(leitura: Double, recarregou: Boolean = false): Double? {
         if (leitura < 0 || leitura > 1.0) return null
@@ -120,6 +125,53 @@ object TestKits {
         acimaDoMaximo = "Se o D-Mg da seringa não bastar e a água não ficar azul (magnésio acima de 1500 mg/L), recarregue o D-Mg como no passo 5 e continue. O magnésio é 1500 somado ao valor da segunda leitura. Ex.: 1500 + 30 (seringa em 0,98 mL) = 1530 mg/L.",
     )
 
-    val TODOS = listOf(KH, CA, MG)
+    private val DICAS_NYOS = listOf(
+        "Olhe os dois vidros de cima, com o comparador sobre a cartela, e deslize até as duas cores ficarem iguais.",
+        "Leia em luz branca ou do dia, nunca sob a luz azul do aquário, e sempre com a mesma luz: o que importa é comparar uma semana com a outra.",
+        "Leia no tempo certo. A cor continua mudando depois, e ler atrasado dá valor errado.",
+        "Ficou entre duas cores? A bula manda estimar. O jeito mais usado é ficar com o meio entre os dois valores; se estiver bem mais perto de uma das cores, puxe para ela.",
+        "A cartela não dá mais precisão que isso: 7 ou 8 é a mesma leitura. Não vale a pena cravar casa decimal.",
+    )
+
+    /** NYOS Reefer Nitrato: bula do fabricante. Faixa de 1 a 160 mg/L. A cartela precisa estar a mao. */
+    val NO3 = KitDeTeste(
+        param = "no3", nome = "Nitrato · NYOS Reefer", amostraMl = 5.0,
+        passos = listOf(
+            "Enxágue os dois vidros algumas vezes com água do aquário.",
+            "Com a seringa, coloque 5 mL de água do aquário em cada vidro.",
+            "Em um dos vidros, pingue 5 gotas do NO3-1. Feche e agite.",
+            "No mesmo vidro, coloque 1 colher medida do NO3-2. Feche e agite forte por 1 minuto, na hora.",
+            "Espere 5 minutos e tire as tampas.",
+            "Ponha os dois vidros no comparador (o de água pura fica sobre a cor da cartela) e deslize sobre a cartela até as cores baterem, olhando de cima. Leia o valor em mg/L.",
+        ),
+        cores = listOf(CorDoTeste("amarelo claro (baixo)", 0xFFF3E08AL), CorDoTeste("laranja", 0xFFF0A24AL), CorDoTeste("vermelho (alto)", 0xFFD9483BL)),
+        tabela = emptyList(), maximo = 160.0,
+        acimaDoMaximo = "Mais escuro que a última cor (acima de 160 mg/L): misture metade água do aquário e metade água de osmose, refaça o teste e multiplique o resultado por 2.",
+        tolerancia = "Meta em aquário marinho, pela bula: abaixo de 20 mg/L.",
+        dicas = DICAS_NYOS,
+    )
+
+    /** NYOS Reefer Fosfato: bula do fabricante. Faixa de 0,025 a 1 mg/L. */
+    val PO4 = KitDeTeste(
+        param = "po4", nome = "Fosfato · NYOS Reefer", amostraMl = 20.0,
+        passos = listOf(
+            "Enxágue os dois vidros algumas vezes com água do aquário.",
+            "Com a seringa, coloque 20 mL de água do aquário em cada vidro.",
+            "Em um dos vidros, pingue 10 gotas do PO4-1, uma por segundo, com o frasco bem na vertical. Feche e gire de leve para misturar. Cuidado: o PO4-1 é ácido forte, não deixe encostar na pele.",
+            "Abra o mesmo vidro e coloque 1 colher medida do PO4-2. Feche e agite por uns 15 segundos.",
+            "Espere 10 minutos e tire as tampas.",
+            "Ponha os dois vidros no comparador e deslize sobre a cartela até as cores baterem, olhando de cima. Leia o valor em mg/L.",
+        ),
+        cores = listOf(CorDoTeste("quase incolor (baixo)", 0xFFE4EEF6L), CorDoTeste("azul claro", 0xFF9CC3E6L), CorDoTeste("azul (alto)", 0xFF3F7FD0L)),
+        tabela = emptyList(), maximo = 1.0,
+        acimaDoMaximo = "Mais escuro que a última cor (acima de 1 mg/L): misture metade água do aquário e metade água de osmose, refaça o teste e multiplique o resultado por 2.",
+        tolerancia = "Meta em aquário marinho, pela bula: abaixo de 0,1 mg/L. Entre 0 e 0,1 as cores são muito parecidas: ali a leitura é aproximada mesmo.",
+        dicas = DICAS_NYOS,
+    )
+
+    /** Valor entre duas cores da cartela: `posicao` 0 = na cor de baixo, 0,5 = no meio, 1 = na de cima. */
+    fun entreCores(baixo: Double, cima: Double, posicao: Double): Double = baixo + (cima - baixo) * posicao
+
+    val TODOS = listOf(KH, CA, MG, NO3, PO4)
     fun de(param: String) = TODOS.firstOrNull { it.param == param }
 }

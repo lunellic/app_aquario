@@ -35,7 +35,7 @@ fun GuiaDoKit(kit: KitDeTeste, calcio: Double?, onUsar: (Double) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(kit.nome, fontWeight = FontWeight.SemiBold)
-                Muted("Amostra de ${kit.amostraMl.toInt()} mL · fim: ${kit.cores.last().rotulo.substringBefore(" (")}")
+                Muted(if (kit.porCor) "Amostra de ${kit.amostraMl.toInt()} mL em cada vidro · leitura pela cartela" else "Amostra de ${kit.amostraMl.toInt()} mL · fim: ${kit.cores.last().rotulo.substringBefore(" (")}")
             }
             Cores(kit)
         }
@@ -48,27 +48,35 @@ fun GuiaDoKit(kit: KitDeTeste, calcio: Double?, onUsar: (Double) -> Unit) {
             )
         }
         Spacer(Modifier.height(8.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            NumInput("Leitura da seringa", leitura, Modifier.width(190.dp), suffix = "mL") { leitura = it }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { recarregou = !recarregou }) {
-                Checkbox(recarregou, { recarregou = it })
-                Text("Recarreguei a seringa (+${Params.format(kit.param, kit.maximo)})", fontSize = 14.sp)
+        if (kit.porCor) EntreCores(kit, un, onUsar)
+        else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NumInput("Leitura da seringa", leitura, Modifier.width(190.dp).testTag("leitura_${kit.param}"), suffix = "mL") { leitura = it }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { recarregou = !recarregou }) {
+                    Checkbox(recarregou, { recarregou = it })
+                    Text("Recarreguei a seringa (+${Params.format(kit.param, kit.maximo)})", fontSize = 14.sp)
+                }
+            }
+            val r = leitura.replace(',', '.').trim().toDoubleOrNull()
+            val v = r?.let { kit.valor(it, recarregou) }
+            // A leitura ja vale: o valor vai sozinho para a roleta e o Salvar grava. Antes era
+            // preciso tocar em "Usar", e quem digitava a leitura e salvava nao gravava nada.
+            LaunchedEffect(v) { v?.let(onUsar) }
+            if (r != null) {
+                if (v == null) Muted("A seringa vai de 1,00 a 0,00 mL.")
+                else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("${Params.format(kit.param, v)} $un", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = Luluco.PoolText)
+                    Column(Modifier.weight(1f)) {
+                        Text("já está na roleta: é só salvar", color = Luluco.Ok, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        kit.vizinhas(r)?.let { (a, b) ->
+                            val s = if (recarregou) kit.maximo else 0.0
+                            Muted("pode variar entre ${Params.format(kit.param, minOf(a, b) + s)} e ${Params.format(kit.param, maxOf(a, b) + s)}")
+                        }
+                    }
+                }
             }
         }
-        val r = leitura.replace(',', '.').trim().toDoubleOrNull()
-        val v = r?.let { kit.valor(it, recarregou) }
-        if (r != null) {
-            if (v == null) Muted("A seringa vai de 1,00 a 0,00 mL.")
-            else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("${Params.format(kit.param, v)} $un", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = Luluco.PoolText)
-                kit.vizinhas(r)?.let { (a, b) ->
-                    val s = if (recarregou) kit.maximo else 0.0
-                    Muted("pode variar entre ${Params.format(kit.param, minOf(a, b) + s)} e ${Params.format(kit.param, maxOf(a, b) + s)}", Modifier.weight(1f))
-                } ?: Spacer(Modifier.weight(1f))
-                BigButton("Usar") { onUsar(v) }
-            }
-        }
-        TextButton(onClick = { aberto = !aberto }) { Text(if (aberto) "Esconder o passo a passo" else "Como fazer o teste (passo a passo, cores e tabela)") }
+        TextButton(onClick = { aberto = !aberto }) { Text(if (aberto) "Esconder o passo a passo" else if (kit.porCor) "Como fazer o teste (passo a passo e dicas de leitura)" else "Como fazer o teste (passo a passo, cores e tabela)") }
         if (aberto) {
             kit.passos.forEachIndexed { i, p ->
                 Row(Modifier.padding(vertical = 3.dp)) {
@@ -81,12 +89,19 @@ fun GuiaDoKit(kit: KitDeTeste, calcio: Double?, onUsar: (Double) -> Unit) {
                 Eyebrow("Gotas de A-Mg pelo cálcio (mg/L)")
                 TestKits.GOTAS_AMG.forEach { (faixa, g) -> Muted("$faixa: $g gota${if (g > 1) "s" else ""}") }
             }
+            if (kit.dicas.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Eyebrow("Como ler a cor")
+                kit.dicas.forEach { Muted("· $it") }
+            }
             Spacer(Modifier.height(6.dp))
-            Eyebrow("Acima da tabela")
+            Eyebrow(if (kit.porCor) "Acima da cartela" else "Acima da tabela")
             Muted(kit.acimaDoMaximo)
             Muted(kit.tolerancia)
-            TextButton(onClick = { tabela = !tabela }) { Text(if (tabela) "Esconder a tabela" else "Ver a tabela da caixa") }
-            if (tabela) TabelaDoKit(kit)
+            if (!kit.porCor) {
+                TextButton(onClick = { tabela = !tabela }) { Text(if (tabela) "Esconder a tabela" else "Ver a tabela da caixa") }
+                if (tabela) TabelaDoKit(kit)
+            }
         }
     }
 }
@@ -119,4 +134,31 @@ private fun TabelaDoKit(kit: KitDeTeste) {
             }
         }
     }
+}
+
+/**
+ * Kit de comparar cor: quando a cor cai entre duas da cartela, ele informa os dois valores e para
+ * que lado puxa, e o app faz a conta (em vez de chutar). O resultado vai sozinho para a roleta.
+ */
+@Composable
+private fun EntreCores(kit: KitDeTeste, un: String, onUsar: (Double) -> Unit) {
+    var baixo by remember(kit.param) { mutableStateOf("") }
+    var cima by remember(kit.param) { mutableStateOf("") }
+    var pos by remember(kit.param) { mutableStateOf("0.5") }
+    Text("Ficou entre duas cores da cartela?", fontWeight = FontWeight.Medium)
+    Spacer(Modifier.height(6.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        NumInput("Cor de baixo", baixo, Modifier.weight(1f).testTag("cor_baixo_${kit.param}"), suffix = un) { baixo = it }
+        NumInput("Cor de cima", cima, Modifier.weight(1f).testTag("cor_cima_${kit.param}"), suffix = un) { cima = it }
+    }
+    ChipRow(listOf("0.25" to "Mais perto da de baixo", "0.5" to "No meio", "0.75" to "Mais perto da de cima"), pos) { pos = it }
+    val a = baixo.replace(',', '.').trim().toDoubleOrNull()
+    val b = cima.replace(',', '.').trim().toDoubleOrNull()
+    val v = if (a != null && b != null && b > a && a >= 0) TestKits.entreCores(a, b, pos.toDouble()) else null
+    LaunchedEffect(v) { v?.let(onUsar) }
+    if (v != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("${Params.format(kit.param, v)} $un", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 28.sp, color = Luluco.PoolText)
+        Text("já está na roleta: é só salvar", color = Luluco.Ok, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+    } else if (a != null && b != null) Muted("A cor de cima tem que ser maior que a de baixo.")
+    else Muted("Se a cor bateu certinho com uma da cartela, é só girar a roleta até o valor.")
 }

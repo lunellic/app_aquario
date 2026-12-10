@@ -173,3 +173,49 @@ fun complianceBetween(routines: List<Routine>, logs: List<RoutineLog>, from: Lon
     }
     return done to expected
 }
+
+/**
+ * "Ultimo registro": a ultima medicao de cada parametro, a ultima TPA e a ultima dose de cada
+ * produto, com dia e hora. Texto curto, no formato do WhatsApp (*negrito*), para colar e mandar.
+ * Das secoes, valem TESTES, TPAS e PRODUTOS.
+ */
+fun buildUltimoRegistro(d: ReportData, now: Long, zone: ZoneId, sections: Set<ReportSection>): String {
+    val dia = DateTimeFormatter.ofPattern("dd/MM")
+    val hora = DateTimeFormatter.ofPattern("HH:mm")
+    fun z(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone)
+    val semana = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
+    fun quando(ms: Long) = z(ms).let { "${it.format(dia)} (${semana[it.dayOfWeek.value - 1]}) às ${it.format(hora)}" }
+    val blocos = mutableListOf<String>()
+    blocos += "🪸 *${d.tank?.nome ?: "Luluco Reef"}* · último registro"
+    if (ReportSection.TESTES in sections) {
+        val ult = Params.ALL.mapNotNull { p -> d.tests.filter { it.parametro == p && it.medidoEm <= now }.maxByOrNull { it.medidoEm } }
+        val l = mutableListOf<String>()
+        if (ult.isEmpty()) { l += "*Último teste*"; l += "Nenhuma medição ainda." }
+        else {
+            // o dia do teste mais recente e o "ultimo teste"; parametro medido em outro dia leva a data
+            val ref = z(ult.maxOf { it.medidoEm }).toLocalDate()
+            l += "*Último teste* · ${ref.format(dia)} (${semana[ref.dayOfWeek.value - 1]})"
+            ult.forEach { t ->
+                val mesmoDia = z(t.medidoEm).toLocalDate() == ref
+                val un = if (t.parametro == "salinidade") "" else " ${Params.unit(t.parametro)}"
+                l += "• ${Params.label(t.parametro)}: *${Params.format(t.parametro, t.valor)}$un*" +
+                    (if (t.baixaConfianca) " (leitura duvidosa)" else "") +
+                    (if (mesmoDia) " · ${z(t.medidoEm).format(hora)}" else " · medido em ${z(t.medidoEm).format(dia)} às ${z(t.medidoEm).format(hora)}")
+            }
+        }
+        blocos += l.joinToString("\n")
+    }
+    if (ReportSection.TPAS in sections) {
+        val t = d.changes.filter { it.feitaEm <= now }.maxByOrNull { it.feitaEm }
+        blocos += "*Última TPA*\n" + (if (t == null) "Nenhuma registrada." else "• ${quando(t.feitaEm)} · ${numShort(t.litros)} L" +
+            (t.salinidadeNovaAgua?.let { " · água nova a ${Params.format("salinidade", it)}" } ?: "") + (t.observacao?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""))
+    }
+    if (ReportSection.PRODUTOS in sections) {
+        val nomes = d.products.associate { it.id to it.nome }
+        val ult = d.dosings.filter { it.dosadoEm <= now }.groupBy { it.productId }.mapNotNull { (_, v) -> v.maxByOrNull { it.dosadoEm } }.sortedByDescending { it.dosadoEm }
+        blocos += "*Últimas doses*\n" + (if (ult.isEmpty()) "Nenhuma registrada." else ult.joinToString("\n") { x ->
+            "• ${nomes[x.productId] ?: "Produto"}" + (x.quantidade?.let { q -> ": ${numShort(q)} ${x.unidade.orEmpty()}".trimEnd() } ?: "") + " · ${quando(x.dosadoEm)}"
+        })
+    }
+    return blocos.joinToString("\n\n")
+}

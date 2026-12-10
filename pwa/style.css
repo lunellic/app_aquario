@@ -668,3 +668,6 @@ button.ghost.texto, button.ghost.perigo:not(.mini) { font-size: 15px; padding: 1
 #cal-painel { margin-top: 14px; }
 .mes.compacto .mes-dia { min-height: 40px; padding: 4px 0; }
 .mes.compacto .mes-cab { padding-bottom: 2px; }
+
+.kit-entre { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
+.kit-ok { color: var(--ok, #2CC5A8); font-weight: 600; }

@@ -71,7 +71,7 @@ fun TimerBlock(nav: Nav, compact: Boolean = true) {
             // Tres tempos no Painel, cinco na tela propria. Com seis botoes na coluna estreita do
             // Painel cada um ficava com uns 50 px e o rotulo quebrava no meio: "5 mi", "1 0",
             // "D efi". Botao ilegivel nao e atalho, e adivinhacao.
-            val presets = if (compact) listOf(5, 15, 30) else Clocks.PRESETS
+            val presets = Clocks.PRESETS
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { min ->
                     BigButton("$min min", Modifier.weight(1f), color = Luluco.Solid) { Clocks.startTimer(ctx, min) }
@@ -108,7 +108,8 @@ fun TimerBlock(nav: Nav, compact: Boolean = true) {
 
 @Composable
 private fun DefinirTimerDialog(onStart: (Int) -> Unit, onDismiss: () -> Unit) {
-    var min by remember { mutableIntStateOf(45) }
+    // comeca em 30: os tempos curtos (5, 10, 15) ja sao botoes
+    var min by remember { mutableIntStateOf(30) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Definir um timer") },

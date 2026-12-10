@@ -71,6 +71,91 @@ const KITS = {
   },
 };
 
+// NYOS Reefer (nitrato e fosfato): kits de comparar cor, pela bula do fabricante. Nao tem seringa
+// nem tabela: o valor sai da cartela, que precisa estar a mao. Mesmos textos do tablet (TestKits.kt).
+const DICAS_NYOS = [
+  'Olhe os dois vidros de cima, com o comparador sobre a cartela, e deslize até as duas cores ficarem iguais.',
+  'Leia em luz branca ou do dia, nunca sob a luz azul do aquário, e sempre com a mesma luz: o que importa é comparar uma semana com a outra.',
+  'Leia no tempo certo. A cor continua mudando depois, e ler atrasado dá valor errado.',
+  'Ficou entre duas cores? A bula manda estimar. O jeito mais usado é ficar com o meio entre os dois valores; se estiver bem mais perto de uma das cores, puxe para ela.',
+  'A cartela não dá mais precisão que isso: 7 ou 8 é a mesma leitura. Não vale a pena cravar casa decimal.',
+];
+KITS.no3 = {
+  nome: 'Nitrato · NYOS Reefer', amostra: 5, maximo: 160, porCor: true,
+  passos: [
+    'Enxágue os dois vidros algumas vezes com água do aquário.',
+    'Com a seringa, coloque 5 mL de água do aquário em cada vidro.',
+    'Em um dos vidros, pingue 5 gotas do NO3-1. Feche e agite.',
+    'No mesmo vidro, coloque 1 colher medida do NO3-2. Feche e agite forte por 1 minuto, na hora.',
+    'Espere 5 minutos e tire as tampas.',
+    'Ponha os dois vidros no comparador (o de água pura fica sobre a cor da cartela) e deslize sobre a cartela até as cores baterem, olhando de cima. Leia o valor em mg/L.',
+  ],
+  cores: [['amarelo claro (baixo)', '#F3E08A'], ['laranja', '#F0A24A'], ['vermelho (alto)', '#D9483B']],
+  tabela: [],
+  acima: 'Mais escuro que a última cor (acima de 160 mg/L): misture metade água do aquário e metade água de osmose, refaça o teste e multiplique o resultado por 2.',
+  tol: 'Meta em aquário marinho, pela bula: abaixo de 20 mg/L.',
+  dicas: DICAS_NYOS,
+};
+KITS.po4 = {
+  nome: 'Fosfato · NYOS Reefer', amostra: 20, maximo: 1, porCor: true,
+  passos: [
+    'Enxágue os dois vidros algumas vezes com água do aquário.',
+    'Com a seringa, coloque 20 mL de água do aquário em cada vidro.',
+    'Em um dos vidros, pingue 10 gotas do PO4-1, uma por segundo, com o frasco bem na vertical. Feche e gire de leve para misturar. Cuidado: o PO4-1 é ácido forte, não deixe encostar na pele.',
+    'Abra o mesmo vidro e coloque 1 colher medida do PO4-2. Feche e agite por uns 15 segundos.',
+    'Espere 10 minutos e tire as tampas.',
+    'Ponha os dois vidros no comparador e deslize sobre a cartela até as cores baterem, olhando de cima. Leia o valor em mg/L.',
+  ],
+  cores: [['quase incolor (baixo)', '#E4EEF6'], ['azul claro', '#9CC3E6'], ['azul (alto)', '#3F7FD0']],
+  tabela: [],
+  acima: 'Mais escuro que a última cor (acima de 1 mg/L): misture metade água do aquário e metade água de osmose, refaça o teste e multiplique o resultado por 2.',
+  tol: 'Meta em aquário marinho, pela bula: abaixo de 0,1 mg/L. Entre 0 e 0,1 as cores são muito parecidas: ali a leitura é aproximada mesmo.',
+  dicas: DICAS_NYOS,
+};
+
+/**
+ * Kit de comparar cor: quando a cor cai entre duas da cartela, ele informa os dois valores e para
+ * que lado puxa, e o app faz a conta. O resultado vai sozinho para o campo do teste.
+ */
+function entreCoresKit(g, kit, p, un, aoUsar) {
+  g.appendChild(el('div', 'titulo', 'Ficou entre duas cores da cartela?'));
+  const lin = el('div', 'kit-entre');
+  const mk = (rot, id) => {
+    const l = el('label');
+    l.appendChild(el('span', null, `${rot} (${un})`));
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.inputMode = 'decimal';
+    i.className = id;
+    l.appendChild(i);
+    lin.appendChild(l);
+    return i;
+  };
+  const baixo = mk('Cor de baixo', 'cor-baixo');
+  const cima = mk('Cor de cima', 'cor-cima');
+  g.appendChild(lin);
+  let pos = '0.5';
+  const cp = el('div', 'chips');
+  g.appendChild(cp);
+  const res = el('div', 'kit-resultado');
+  g.appendChild(res);
+  const conta = () => {
+    chips(cp, [['0.25', 'Mais perto da de baixo'], ['0.5', 'No meio'], ['0.75', 'Mais perto da de cima']], pos, (v) => { pos = v; conta(); });
+    res.innerHTML = '';
+    const a = numero(baixo.value);
+    const b = numero(cima.value);
+    if (a == null || b == null) { res.appendChild(el('div', 'sub', 'Se a cor bateu certinho com uma da cartela, é só digitar o valor no campo.')); return; }
+    if (!(b > a && a >= 0)) { res.appendChild(el('div', 'sub', 'A cor de cima tem que ser maior que a de baixo.')); return; }
+    const casas = p === 'po4' ? 1000 : 100;
+    const v = Math.round((a + (b - a) * Number(pos)) * casas) / casas;
+    res.appendChild(el('div', 'resultado-grande', `${String(v).replace('.', ',')} ${un}`));
+    if (aoUsar) { aoUsar(v); res.appendChild(el('div', 'sub kit-ok', 'Já está no campo: é só salvar.')); }
+  };
+  baixo.oninput = conta;
+  cima.oninput = conta;
+  conta();
+}
+
 /** Valor da leitura da seringa (interpola entre linhas); `recarregou` soma o maximo da escala. */
 function kitValor(kit, r, recarregou) {
   if (!(r >= 0 && r <= 1)) return null;
@@ -106,7 +191,7 @@ function guiaKit(caixa, p, calcio, aoUsar) {
   const topo = el('div', 'linha-cheia');
   const t = el('div');
   t.appendChild(el('div', 'titulo', kit.nome));
-  t.appendChild(el('div', 'sub', `Amostra de ${kit.amostra} mL · fim: ${kit.cores[kit.cores.length - 1][0].replace(/ \(.*\)/, '')}`));
+  t.appendChild(el('div', 'sub', kit.porCor ? `Amostra de ${kit.amostra} mL em cada vidro · leitura pela cartela` : `Amostra de ${kit.amostra} mL · fim: ${kit.cores[kit.cores.length - 1][0].replace(/ \(.*\)/, '')}`));
   topo.appendChild(t);
   const cs = el('div', 'kit-cores');
   kit.cores.forEach(([rot, cor], i) => {
@@ -124,6 +209,8 @@ function guiaKit(caixa, p, calcio, aoUsar) {
       : 'Meça o cálcio antes: as gotas de A-Mg dependem dele'));
   }
 
+  if (kit.porCor) entreCoresKit(g, kit, p, un, aoUsar);
+  else {
   const lin = el('div', 'kit-leitura');
   const l = el('label');
   l.appendChild(el('span', null, 'Leitura da seringa (mL)'));
@@ -155,17 +242,16 @@ function guiaKit(caixa, p, calcio, aoUsar) {
       const s = rec.checked ? kit.maximo : 0;
       res.appendChild(el('div', 'sub', `pode variar entre ${formatar(p, Math.min(...viz) + s)} e ${formatar(p, Math.max(...viz) + s)}`));
     }
-    if (aoUsar) {
-      const b = el('button', 'primary', 'Usar esse valor');
-      b.onclick = () => aoUsar(Math.round(v * 100) / 100);
-      res.appendChild(b);
-    }
+    // A leitura ja vale: o valor vai sozinho para o campo e o Salvar grava. Antes era preciso
+    // tocar em "Usar esse valor", e quem digitava a leitura e salvava nao gravava nada.
+    if (aoUsar) { aoUsar(Math.round(v * 100) / 100); res.appendChild(el('div', 'sub kit-ok', 'Já está no campo: é só salvar.')); }
   };
   inp.oninput = conta;
   rec.onchange = conta;
+  }
 
   const det = document.createElement('details');
-  det.appendChild(el('summary', null, 'Como fazer o teste (passo a passo, cores e tabela)'));
+  det.appendChild(el('summary', null, kit.porCor ? 'Como fazer o teste (passo a passo e dicas de leitura)' : 'Como fazer o teste (passo a passo, cores e tabela)'));
   const ol = document.createElement('ol');
   ol.className = 'kit-passos';
   kit.passos.forEach((x) => { const li = document.createElement('li'); li.textContent = x; ol.appendChild(li); });
@@ -184,10 +270,15 @@ function guiaKit(caixa, p, calcio, aoUsar) {
     cl.appendChild(c);
   });
   det.appendChild(cl);
-  det.appendChild(el('div', 'eyebrow', 'Acima da tabela'));
+  if (kit.dicas) {
+    det.appendChild(el('div', 'eyebrow', 'Como ler a cor'));
+    kit.dicas.forEach((x) => det.appendChild(el('div', 'sub', `· ${x}`)));
+  }
+  det.appendChild(el('div', 'eyebrow', kit.porCor ? 'Acima da cartela' : 'Acima da tabela'));
   det.appendChild(el('div', 'sub', kit.acima));
-  det.appendChild(el('div', 'sub', KIT_TOL));
+  det.appendChild(el('div', 'sub', kit.tol || KIT_TOL));
   const tb = document.createElement('details');
+  if (kit.porCor) tb.style.display = 'none';
   tb.appendChild(el('summary', null, 'Tabela da caixa'));
   const grade = el('div', 'kit-tabela');
   [...kit.tabela].sort((a, b) => b[0] - a[0]).forEach(([r, v]) => {

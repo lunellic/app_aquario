@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.lunelli.lulucoreef.domain.Params
 import kotlin.math.abs
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.roundToInt
 
 /** Faixa e passo da roleta de cada parametro. */
@@ -66,13 +68,22 @@ fun WheelPicker(items: List<String>, index: Int, onIndex: (Int) -> Unit, modifie
         snapshotFlow { state.isScrollInProgress }.collect { moving -> if (moving) touch() }
     }
     LaunchedEffect(state) {
-        snapshotFlow { state.isScrollInProgress }.collect { moving ->
-            if (moving) return@collect
+        snapshotFlow { state.isScrollInProgress }.collectLatest { moving ->
+            if (moving) return@collectLatest
             val alvo = centro
+            // O valor e entregue ANTES de encaixar. Antes era depois, e tocar na roleta de novo
+            // durante a animacao de encaixe (girar, soltar, girar) interrompia a animacao com uma
+            // excecao de cancelamento que matava este coletor: dali em diante a roleta girava na
+            // tela mas nunca mais entregava valor, e o teste era salvo com o numero antigo.
+            pick(alvo)
             // Encaixa de verdade no item, para o numero ficar centrado na faixa e nao a meio
             // caminho: o que se ve e o que se grava.
-            if (state.firstVisibleItemIndex != alvo || state.firstVisibleItemScrollOffset != 0) state.animateScrollToItem(alvo)
-            pick(alvo)
+            try {
+                if (state.firstVisibleItemIndex != alvo || state.firstVisibleItemScrollOffset != 0) state.animateScrollToItem(alvo)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // encaixe interrompido por um novo toque: segue ouvindo (so sai se o efeito acabou)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            }
         }
     }
     LaunchedEffect(index) { if (!state.isScrollInProgress && centro != index) state.scrollToItem(index.coerceIn(0, items.lastIndex)) }

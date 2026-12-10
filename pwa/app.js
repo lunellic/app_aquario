@@ -827,6 +827,7 @@ function desenharTudo() {
   desenharRegistrar();
   // as outras abas vivem nos proprios arquivos (graficos.js, financas.js, relatorios.js)
   desenharGraficos();
+  desenharRelTab();
   desenharFinancas();
   desenharMais();
 }

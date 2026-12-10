@@ -15,7 +15,6 @@ const M_CORES = {
 const M_ITENS = [
   ['agenda', 'Agenda', 'painel', () => 'calendário e próximos dias'],
   ['jornal', 'Jornal', 'nota', () => 'ver, corrigir e apagar registros'],
-  ['relatorio', 'Relatório', 'graficos', () => 'pronto para o WhatsApp'],
   ['aquario', 'Aquário', 'animal', () => { const n = dados.habitantes.filter((h) => h.status === 'ativo').reduce((a, h) => a + (h.quantidade || 0), 0); return `${n} habitante${n === 1 ? '' : 's'}`; }],
   ['saude', 'Saúde e quarentena', 'saude', () => { const n = dados.casos.filter((c) => !c.fechado_em).length; return n ? `${n} caso${n === 1 ? '' : 's'} em aberto` : 'nenhum caso aberto'; }],
   ['rotinas', 'Rotinas', 'painel', () => `${dados.rotinas.length} ligadas`],
@@ -27,16 +26,17 @@ const M_ITENS = [
   ['ajustes', 'Ajustes', 'manutencao', () => 'faixas, volume e exportar'],
 ];
 
-const R_NIVEIS = [['resumido', 'Resumido'], ['medio', 'Médio'], ['completo', 'Completo']];
+const R_NIVEIS = [['ultimo', 'Último registro'], ['resumido', 'Resumido'], ['medio', 'Médio'], ['completo', 'Completo']];
+const R_ULTIMO = [['params', 'Último teste'], ['feito', 'Última TPA'], ['produtos', 'Últimas doses']];
 const R_PERIODOS = [['7', '7 dias'], ['30', '30 dias'], ['90', '90 dias'], ['desde', 'Desde...']];
 const R_GRUPOS = [['LPS', 'LPS'], ['SPS', 'SPS'], ['mole', 'Soft'], ['zoa', 'Zoanthus e palythoas'], ['peixe', 'Peixes'], ['invertebrado', 'Invertebrados'], ['outros', 'Outros']];
 const R_SECOES = [['params', 'Parâmetros'], ['feito', 'O que foi feito'], ['produtos', 'Produtos em uso'], ['rotinas', 'Rotinas'], ['habitantes', 'Habitantes'], ['notas', 'Notas e saúde']];
-const R_PADRAO = { resumido: ['params'], medio: ['params', 'feito', 'produtos'], completo: R_SECOES.map((x) => x[0]) };
+const R_PADRAO = { ultimo: ['params', 'feito', 'produtos'], resumido: ['params'], medio: ['params', 'feito', 'produtos'], completo: R_SECOES.map((x) => x[0]) };
 
 let mAba = null; // null = o menu
-let rNivel = 'resumido';
+let rNivel = 'ultimo';
 let rPeriodo = '7';
-let rSecoes = R_PADRAO.resumido.slice();
+let rSecoes = R_PADRAO.ultimo.slice();
 let rDesde = null;            // 'AAAA-MM-DD' do periodo "Desde..."
 let rProdutos = 'uso';        // 'uso' = so os que estao em rotina ligada; 'todos' = todos os cadastrados
 let rUsoNoPeriodo = false;    // lista quanto de cada produto foi usado no periodo
@@ -78,17 +78,29 @@ function desenharMais() {
   else if (mAba === 'saude') desenharSaude(caixa);
   else if (mAba === 'ajustes') desenharAjustes(caixa);
   else if (mAba === 'rotinas') desenharRotinas(caixa);
-  else oRelatorio(caixa);
+  else { mAba = null; desenharMais(); }
 }
 
 
 // ---------------------------------------------------------------- relatorio
 
+let rgAba = 'relatorio';
+
+/** Aba "Relatorios" do rodape: o relatorio para o WhatsApp e os graficos, lado a lado num seletor. */
+function desenharRelTab() {
+  segmentado($('#rg-abas'), [['relatorio', 'Relatório'], ['graficos', 'Gráficos']], rgAba, (v) => { rgAba = v; desenharRelTab(); });
+  const rel = $('#rel-caixa');
+  $('#g-caixa').classList.toggle('hidden', rgAba !== 'graficos');
+  rel.classList.toggle('hidden', rgAba !== 'relatorio');
+  if (rgAba === 'relatorio') { rel.innerHTML = ''; oRelatorio(rel); }
+}
+
 function oRelatorio(caixa) {
   caixa.appendChild(el('h3', null, 'Tamanho'));
   const nivel = el('div', 'chips');
-  segmentado(nivel, R_NIVEIS, rNivel, (v) => { rNivel = v; rSecoes = R_PADRAO[v].slice(); desenharMais(); });
+  segmentado(nivel, R_NIVEIS, rNivel, (v) => { rNivel = v; rSecoes = R_PADRAO[v].slice(); desenharRelTab(); });
   caixa.appendChild(nivel);
+  if (rNivel === 'ultimo') { oUltimoRegistro(caixa); return; }
   caixa.appendChild(el('div', 'sub', rNivel === 'resumido' ? 'Como o aquário está agora, em poucas linhas.'
     : rNivel === 'medio' ? 'O que mudou no período e o que foi feito.' : 'Tudo do período, dia por dia.'));
 
@@ -97,7 +109,7 @@ function oRelatorio(caixa) {
   segmentado(periodo, R_PERIODOS, rPeriodo, (v) => {
     rPeriodo = v;
     if (v === 'desde' && !rDesde) rDesde = isoDiaLocal(new Date(Date.now() - 30 * DIA_MS));
-    desenharMais();
+    desenharRelTab();
     if (v === 'desde') rBuscarDesde();
   });
   caixa.appendChild(periodo);
@@ -112,7 +124,7 @@ function oRelatorio(caixa) {
     d.onchange = () => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(d.value) || d.value > d.max) { d.value = rDesde; return; }
       rDesde = d.value;
-      desenharMais();
+      desenharRelTab();
       rBuscarDesde();
     };
     l.appendChild(d);
@@ -125,7 +137,7 @@ function oRelatorio(caixa) {
     const b = el('button', `chip${rSecoes.includes(id) ? ' ativo' : ''}`, rotulo);
     b.onclick = () => {
       rSecoes = rSecoes.includes(id) ? rSecoes.filter((x) => x !== id) : [...rSecoes, id];
-      desenharMais();
+      desenharRelTab();
     };
     secoes.appendChild(b);
   });
@@ -134,12 +146,12 @@ function oRelatorio(caixa) {
   if (rSecoes.includes('produtos')) {
     caixa.appendChild(el('h3', null, 'Produtos: quais mostrar'));
     const qp = el('div', 'chips');
-    segmentado(qp, [['uso', 'Só os em uso agora'], ['todos', 'Todos os cadastrados']], rProdutos, (v) => { rProdutos = v; desenharMais(); });
+    segmentado(qp, [['uso', 'Só os em uso agora'], ['todos', 'Todos os cadastrados']], rProdutos, (v) => { rProdutos = v; desenharRelTab(); });
     caixa.appendChild(qp);
     const cu = el('div', 'chips');
     const bu = el('button', `chip${rUsoNoPeriodo ? ' ativo' : ''}`, 'Mostrar quanto usei no período');
     bu.id = 'rel-uso';
-    bu.onclick = () => { rUsoNoPeriodo = !rUsoNoPeriodo; desenharMais(); };
+    bu.onclick = () => { rUsoNoPeriodo = !rUsoNoPeriodo; desenharRelTab(); };
     cu.appendChild(bu);
     caixa.appendChild(cu);
   }
@@ -148,7 +160,7 @@ function oRelatorio(caixa) {
     const cg = el('div', 'chips');
     R_GRUPOS.forEach(([id, rotulo]) => {
       const b = el('button', `chip${rGrupos.includes(id) ? ' ativo' : ''}`, rotulo);
-      b.onclick = () => { rGrupos = rGrupos.includes(id) ? rGrupos.filter((x) => x !== id) : [...rGrupos, id]; desenharMais(); };
+      b.onclick = () => { rGrupos = rGrupos.includes(id) ? rGrupos.filter((x) => x !== id) : [...rGrupos, id]; desenharRelTab(); };
       cg.appendChild(b);
     });
     caixa.appendChild(cg);
@@ -159,6 +171,11 @@ function oRelatorio(caixa) {
   const diasPer = desde ? Math.max(1, Math.ceil((Date.now() - qDia(desde, 0).getTime()) / DIA_MS)) : Number(rPeriodo);
   const texto = montarRelatorio(rNivel, diasPer, rSecoes, { desde, produtos: rProdutos, uso: rUsoNoPeriodo, grupos: rGrupos });
   rTexto = texto;
+  rSaida(caixa, texto);
+}
+
+/** Botoes de copiar e enviar, e a previa no formato do WhatsApp. */
+function rSaida(caixa, texto) {
   const bot = el('div', 'linha-botoes');
   const copiar = el('button', 'primary', 'Copiar');
   copiar.id = 'rel-copiar';
@@ -183,10 +200,64 @@ function oRelatorio(caixa) {
   caixa.appendChild(bolha);
 }
 
-/**
- * O app carrega uns 100 dias de registros. Se o "Desde" for mais antigo, busca o resto so para o
- * relatorio (em paginas, por causa do limite de linhas por resposta) e redesenha.
- */
+/** "Ultimo registro": o ultimo teste, a ultima TPA e as ultimas doses, com dia e hora. */
+function oUltimoRegistro(caixa) {
+  caixa.appendChild(el('div', 'sub', 'O último de cada coisa, com dia e hora: pronto para mandar.'));
+  caixa.appendChild(el('h3', null, 'O que entra'));
+  const secoes = el('div', 'chips');
+  R_ULTIMO.forEach(([id, rotulo]) => {
+    const b = el('button', `chip${rSecoes.includes(id) ? ' ativo' : ''}`, rotulo);
+    b.onclick = () => { rSecoes = rSecoes.includes(id) ? rSecoes.filter((x) => x !== id) : [...rSecoes, id]; desenharRelTab(); };
+    secoes.appendChild(b);
+  });
+  caixa.appendChild(secoes);
+  const texto = montarUltimoRegistro(rSecoes);
+  rTexto = texto;
+  rSaida(caixa, texto);
+}
+
+function montarUltimoRegistro(secoes) {
+  const agora = Date.now();
+  const hm = (ms) => hhmm(ms);
+  const quando = (ms) => `${rDia(ms)} (${rSemana(ms)}) às ${hm(ms)}`;
+  const B = [`🪸 *${(dados.tanque && dados.tanque.nome) || 'Luluco Reef'}* · último registro`];
+  if (secoes.includes('params')) {
+    const ult = PARAMS.map((p) => dados.testes.filter((t) => t.parametro === p && new Date(t.medido_em).getTime() <= agora)
+      .sort((a, b) => new Date(b.medido_em) - new Date(a.medido_em))[0]).filter(Boolean);
+    const L = [];
+    if (!ult.length) L.push('*Último teste*', 'Nenhuma medição ainda.');
+    else {
+      // o dia do teste mais recente e o "ultimo teste"; parametro medido em outro dia leva a data
+      const ref = diaDe(Math.max(...ult.map((t) => new Date(t.medido_em).getTime()))).getTime();
+      L.push(`*Último teste* · ${rDia(ref)} (${rSemana(ref)})`);
+      ult.forEach((t) => {
+        const ms = new Date(t.medido_em).getTime();
+        const p = t.parametro;
+        const zona = t.baixa_confianca ? '' : R_ZONA[zonaDe(Number(t.valor), dados.ranges[p])];
+        L.push(`• ${ROTULOS[p]}: *${rVal(p, Number(t.valor))}*${zona ? ` ${zona}` : ''}${t.baixa_confianca ? ' (leitura duvidosa)' : ''} · ${diaDe(ms).getTime() === ref ? hm(ms) : `medido em ${rDia(ms)} às ${hm(ms)}`}`);
+      });
+    }
+    B.push(L.join('\n'));
+  }
+  if (secoes.includes('feito')) {
+    const t = dados.tpas.filter((x) => new Date(x.feita_em).getTime() <= agora).sort((a, b) => new Date(b.feita_em) - new Date(a.feita_em))[0];
+    B.push(`*Última TPA*\n${t ? `• ${quando(new Date(t.feita_em).getTime())} · ${numCurto(Number(t.litros))} L${t.salinidade_nova_agua ? ` · água nova a ${formatar('salinidade', Number(t.salinidade_nova_agua))}` : ''}${t.observacao ? ` · ${t.observacao}` : ''}` : 'Nenhuma registrada.'}`);
+  }
+  if (secoes.includes('produtos')) {
+    const nomes = {};
+    (dados.produtosTodos || dados.produtos).forEach((p) => { nomes[p.id] = p.nome; });
+    const porProduto = {};
+    dados.doses.filter((d) => new Date(d.dosado_em).getTime() <= agora).forEach((d) => {
+      const a = porProduto[d.product_id];
+      if (!a || new Date(d.dosado_em) > new Date(a.dosado_em)) porProduto[d.product_id] = d;
+    });
+    const ult = Object.values(porProduto).sort((a, b) => new Date(b.dosado_em) - new Date(a.dosado_em));
+    B.push(`*Últimas doses*\n${ult.length ? ult.map((d) => `• ${nomes[d.product_id] || 'Produto'}${d.quantidade != null ? `: ${`${numCurto(Number(d.quantidade))} ${d.unidade || ''}`.trim()}` : ''} · ${quando(new Date(d.dosado_em).getTime())}`).join('\n') : 'Nenhuma registrada.'}`);
+  }
+  if (B.length === 1) B.push('Marque pelo menos um item.');
+  return B.join('\n\n');
+}
+
 async function rBuscarDesde() {
   const desde = rDesde;
   if (!desde || (rExtra && rExtra.desde <= desde)) return;
@@ -208,7 +279,7 @@ async function rBuscarDesde() {
       tudo('water_tests', 'medido_em'), tudo('water_changes', 'feita_em'), tudo('dosings', 'dosado_em'), tudo('events', 'ocorrido_em'), tudo('routine_logs', 'previsto_para'),
     ]);
     rExtra = { desde, testes, tpas, doses, notas, logs };
-    if (mAba === 'relatorio') desenharMais();
+    desenharRelTab();
   } catch (e) {
     toast(`Não carregou o período todo: ${e.message}`, true);
   } finally {
