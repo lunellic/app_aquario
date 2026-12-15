@@ -41,7 +41,7 @@ db.semear('routines', [
     {'id': 'r-roids', 'titulo': 'Reef Roids da noite', 'tipo': 'dosagem', 'product_id': 'p4', 'recorrencia': 'dias_da_semana', 'dias_semana': [DOW], 'horario': '23:50:00', 'com_horario': True, 'ativa': True, 'instrucao': 'uma pitada'},
     {'id': 'r-vidro', 'titulo': 'Limpar o vidro', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_dias', 'intervalo_n': 3, 'proxima_em': iso(0, 9), 'horario': '19:00:00', 'com_horario': False, 'ativa': True},
     {'id': 'r-alim', 'titulo': 'Alimentar os peixes', 'tipo': 'outro', 'recorrencia': 'diaria', 'horario': '12:00:00', 'com_horario': False, 'ativa': True}])
-db.semear('routines', [{'id': 'r-kit', 'titulo': 'Testes: KH, Ca, Mg, salinidade, NO3 e PO4', 'tipo': 'teste', 'recorrencia': 'unica', 'depois_da_tpa': True, 'horario': '15:00:00', 'com_horario': False, 'proxima_em': iso(0, 18), 'ativa': True}])
+db.semear('routines', [{'id': 'r-kit', 'titulo': 'Testes: KH, Ca, Mg, salinidade, NO3 e PO4', 'tipo': 'teste', 'recorrencia': 'unica', 'depois_da_tpa': True, 'horario': '15:00:00', 'com_horario': False, 'proxima_em': dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).replace(hour=15, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z'), 'ativa': True}])
 db.semear('routine_logs', [
     {'id': 'lg1', 'routine_id': 'r-carv', 'previsto_para': iso(8, 22), 'status': 'feito', 'feito_em': iso(8, 23)},
     {'id': 'lg2', 'routine_id': 'r-carv', 'previsto_para': iso(36, 22), 'status': 'pulado'},
@@ -762,6 +762,14 @@ with sync_playwright() as p:
     aba('graficos'); pg.click('#rg-abas .seg-item:has-text("Gráficos")'); W(250); ok(pg.locator('#graficos svg').count() >= 1, 'graficos sem desenho')
     aba('financas'); ok(len(pg.inner_text('#financas')) > 20, 'financas vazia')
     aba('painel'); ok('7,85' in pg.inner_text('#params'), 'painel nao mostra o KH novo: ' + pg.inner_text('#params')[:80])
+
+    sec('Atalhos do widget')
+    pg.goto('http://localhost:8777/index.html#dose'); W(1800)
+    ok(pg.is_visible('#aba-registrar') and 'ativo' in (pg.locator('#r-abas .seg-item', has_text='Dose').first.get_attribute('class') or '') and pg.evaluate('location.hash') == '', 'atalho #dose nao abriu Registrar > Dose')
+    pg.evaluate("location.hash = 'tpa'"); W(500)
+    ok(pg.is_visible('#aba-registrar') and 'ativo' in (pg.locator('#r-abas .seg-item', has_text='TPA').first.get_attribute('class') or ''), 'atalho #tpa com o app aberto nao funcionou')
+    pg.evaluate("location.hash = 'painel'"); W(500)
+    ok(pg.is_visible('#aba-painel'), 'atalho #painel nao abriu o painel')
 
     sec('Sair da conta')
     mais('Ajustes')

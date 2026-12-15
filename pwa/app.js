@@ -891,7 +891,7 @@ async function iniciar() {
   try {
     await recarregar();
     avisosRenovar();
-    if (location.hash === '#relogios') { history.replaceState(null, '', location.pathname); abrirRelogios(); }
+    abrirAtalho();
   } catch (e) {
     toast(`Não deu para carregar: ${e.message}`, true);
     if (String(e.message).includes('sessão')) { gravarSessao(null); mostrarApp(false); }
@@ -951,6 +951,20 @@ function ligar() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   iniciar();
 }
+
+/*
+ * Atalhos por endereco (os botoes do widget do iPhone): #relogios, #painel, #teste, #tpa, #dose,
+ * #nota. Abre a tela certa e limpa o endereco, para um recarregar nao repetir o atalho.
+ */
+function abrirAtalho() {
+  const h = location.hash.slice(1);
+  if (!h || !sessao) return;
+  history.replaceState(null, '', location.pathname);
+  if (h === 'relogios') { abrirRelogios(); return; }
+  if (h === 'painel') { abrirAba('painel'); return; }
+  if (['teste', 'tpa', 'dose', 'nota'].includes(h)) { rAba = h; abrirAba('registrar'); desenharRegistrar(true); }
+}
+window.addEventListener('hashchange', abrirAtalho);
 
 /** Chamado pelo index depois que todos os scripts carregaram. */
 function iniciarApp() {
