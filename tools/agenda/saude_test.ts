@@ -11,7 +11,7 @@ const t = (parametro: string, valor: number, dia: string, extra = {}) => ({ para
 Deno.test("evento da saude para o widget", async () => {
   const testes = [
     t("kh", 8.7, "2026-12-14"), t("kh", 9.2, "2026-12-10"), t("kh", 6, "2026-12-14", { baixa_confianca: true }),
-    t("ca", 365, "2026-12-14"), t("mg", 1260, "2026-12-14"), t("salinidade", 1.025, "2026-12-14"),
+    t("ca", 365, "2026-12-14"), t("mg", 1300, "2026-12-14"), t("salinidade", 1.025, "2026-12-14"),
     t("no3", 8.75, "2026-12-14"), t("po4", 0.03, "2026-12-14"),
   ];
   const tpas = [{ feita_em: new Date(localToMs("2026-12-11", "18:00")).toISOString() }];
@@ -29,6 +29,8 @@ Deno.test("evento da saude para o widget", async () => {
   assert.deepEqual(json.p.ca.f, [400, 450, 380, 480]);
   assert.match(c.description, /Cálcio: 365 ppm \(crítico\), 14\/12/);
   assert.match(c.description, /NO3: 8,75 ppm \(na faixa\)/);
+  assert.match(c.description, /Magnésio: 1300 ppm \(na faixa\)/);
+  assert.match(c.description, /KH: 8,7 dKH/);
   // o mesmo dia da o mesmo evento: a sincronizacao nao reescreve a toa
   const de_novo = (await eventoDaSaude(testes, faixas, tpas, [], [], [], AGORA + 60_000))!;
   assert.equal(de_novo.id, ev.id);

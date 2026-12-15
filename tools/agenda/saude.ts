@@ -17,7 +17,11 @@ const PONTOS = 10; // medições por parâmetro no JSON, para o minigráfico
 
 const UNIDADE: Record<string, string> = { kh: "dKH", ca: "ppm", mg: "ppm", no3: "ppm", po4: "ppm" };
 const CASAS: Record<string, number> = { kh: 2, ca: 0, mg: 0, no3: 2, po4: 3 };
-const num = (p: string, v: number) => Number(v).toFixed(CASAS[p] ?? 2).replace(/\.?0+$/, "").replace(".", ",");
+// zero a direita so depois da virgula: 440 continua 440, 8,70 vira 8,7
+const num = (p: string, v: number) => {
+  const c = CASAS[p] ?? 2, t = Number(v).toFixed(c);
+  return (c ? t.replace(/0+$/, "").replace(/\.$/, "") : t).replace(".", ",");
+};
 
 /** O evento do dia, ou nenhum se nunca houve medição nem TPA. */
 export async function eventoDaSaude(
