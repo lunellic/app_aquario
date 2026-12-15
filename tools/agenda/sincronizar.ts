@@ -7,6 +7,7 @@
 // SUPABASE_ACCESS_TOKEN).
 //
 // O repositorio e publico e o log tambem: aqui so se imprime contagem, nunca nome, e-mail ou id.
+import { eventoDaSaude } from "./saude.ts";
 import { local } from "../../supabase/functions/_shared/rules.ts";
 import { APP, DIAS_ANTES, DIAS_DEPOIS, eventosDesejados } from "./eventos.ts";
 
@@ -78,9 +79,17 @@ const [dados] = await sql(`select
   (select coalesce(json_agg(r), '[]') from public.routines r where r.deleted_at is null) as rotinas,
   (select coalesce(json_agg(l), '[]') from public.routine_logs l where l.deleted_at is null and l.previsto_para > now() - interval '120 days') as logs,
   (select coalesce(json_agg(p), '[]') from public.products p where p.deleted_at is null) as produtos,
-  (select volume_dosagem_l from public.tank_config where deleted_at is null order by updated_at desc limit 1) as volume`);
+  (select volume_dosagem_l from public.tank_config where deleted_at is null order by updated_at desc limit 1) as volume,
+  (select coalesce(json_agg(t), '[]') from (select parametro, valor, medido_em, baixa_confianca from public.water_tests
+     where deleted_at is null and medido_em > now() - interval '120 days') t) as testes,
+  (select coalesce(json_agg(f), '[]') from public.param_ranges f where f.deleted_at is null) as faixas,
+  (select coalesce(json_agg(w), '[]') from (select feita_em from public.water_changes where deleted_at is null) w) as tpas,
+  (select coalesce(json_agg(c), '[]') from (select fechado_em from public.health_cases where deleted_at is null) c) as casos`);
 const agora = Date.now();
 const desejados = await eventosDesejados(dados.rotinas, dados.logs, dados.produtos, Number(dados.volume) || 125, agora);
+// nota de saude e parametros para o widget do iPhone (ver saude.ts)
+const saude = await eventoDaSaude(dados.testes, dados.faixas, dados.tpas, dados.rotinas, dados.logs, dados.casos, agora);
+if (saude) desejados.push(saude);
 
 token = await tokenGoogle();
 
