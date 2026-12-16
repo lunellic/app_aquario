@@ -742,6 +742,22 @@ with sync_playwright() as p:
     pg.click('#folha .chip:has-text("Todo dia")'); pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(900)
     ok(tc and tc[0]['depois_da_tpa'] is False and tc[0]['recorrencia'] == 'diaria', 'trocar para todo dia nao desligou o dia seguinte a TPA')
 
+    sec('Rotina "junto com a TPA"')
+    pg.click('#mais button:has-text("Nova rotina")'); W()
+    pg.click('#folha .chip:has-text("Manutenção")'); campo('Título').fill('Limpeza das mídias')
+    pg.click('#folha .chip:has-text("Junto com a TPA")'); W(150)
+    ok('Se a TPA mudar de dia' in pg.inner_text('#folha-conteudo') and not campo('Próxima em').is_visible(), 'junto com a TPA deveria explicar a data e esconder o campo Proxima em')
+    campo('A cada quantas semanas').fill('9')
+    pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(900)
+    jc = [r for r in db.vivos('routines') if r['titulo'] == 'Limpeza das mídias']
+    ok(len(jc) == 1 and jc[0]['recorrencia'] == 'a_cada_n_semanas' and jc[0]['junto_da_tpa'] is True and jc[0]['intervalo_n'] == 9 and jc[0]['depois_da_tpa'] is False, 'rotina junto com a TPA gravou errado: %r' % jc)
+    ok('junto com a TPA, a cada 9 semanas' in pg.locator('#mais .item', has_text='Limpeza das mídias').inner_text(), 'lista de rotinas sem o rotulo junto com a TPA')
+    pg.click('#mais .corpo:has-text("Limpeza das mídias")'); W()
+    ok(pg.locator('#folha .chip.ativo').all_inner_texts().count('Junto com a TPA') == 1, 'editar nao reabre com junto com a TPA marcado')
+    pg.click('#folha .chip:has-text("A cada N semanas")'); pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(900)
+    ok(jc and jc[0]['junto_da_tpa'] is False and jc[0]['recorrencia'] == 'a_cada_n_semanas', 'trocar para a cada N semanas nao desligou o junto com a TPA')
+    fechar()
+
     sec('Agenda e graficos')
     mais('Agenda')
     pg.locator('#mais .mes button').nth(20).click(); W(300)
