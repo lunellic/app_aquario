@@ -222,6 +222,8 @@ fun RoutineForm(vm: MainViewModel, nav: Nav, id: String?, equipmentIdInicial: St
     var comHorario by remember { mutableStateOf(edit?.comHorario ?: true) }
     var confirmDelete by remember { mutableStateOf(false) }
     val interval = rec == "a_cada_n_dias" || rec == "a_cada_n_semanas"
+    // continua junto com a TPA enquanto a recorrencia for a dela
+    val junto = edit?.juntoDaTpa == true && rec == edit.recorrencia && interval
     val once = rec == "unica"
     val valid = titulo.isNotBlank() && (rec != "dias_da_semana" || dias.isNotEmpty()) && (!interval || (n.toIntOrNull() ?: 0) > 0) && (!once || proxima != null)
     val product = products.firstOrNull { it.id == productId }
@@ -248,10 +250,11 @@ fun RoutineForm(vm: MainViewModel, nav: Nav, id: String?, equipmentIdInicial: St
         }
         if (interval) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NumInput(if (rec == "a_cada_n_dias") "A cada quantos dias" else "A cada quantas semanas", n, Modifier.width(240.dp)) { v -> n = v.filter { it.isDigit() } }
-                DateField("Próxima em", proxima) { proxima = it }
+                NumInput(if (rec == "a_cada_n_dias") "A cada quantos dias" else if (junto) "A cada quantas TPAs" else "A cada quantas semanas", n, Modifier.width(240.dp)) { v -> n = v.filter { it.isDigit() } }
+                if (!junto) DateField("Próxima em", proxima) { proxima = it }
             }
-            if (proxima == null) Muted("Sem a data da próxima, a rotina não é cobrada. O Painel pergunta a data da última vez.")
+            if (junto) Muted("Junto com a TPA: conta as TPAs depois da última vez feita. A data se marca sozinha.")
+            if (proxima == null && !junto) Muted("Sem a data da próxima, a rotina não é cobrada. O Painel pergunta a data da última vez.")
         }
         if (once) {
             DateField("Dia", proxima) { proxima = it }
@@ -278,7 +281,7 @@ fun RoutineForm(vm: MainViewModel, nav: Nav, id: String?, equipmentIdInicial: St
                 vm.save(b.copy(titulo = titulo.trim(), tipo = tipo, productId = if (tipo == "dosagem") productId else null,
                     equipmentId = if (tipo == "manutencao") equipmentId else null, recorrencia = rec,
                     diasSemana = if (rec == "dias_da_semana") dias.sorted() else null, intervaloN = if (interval) n.toIntOrNull() else null,
-                    horario = horario, proximaEm = anchor, instrucao = instrucao.trim().ifBlank { null }, ativa = ativa, comHorario = comHorario))
+                    horario = horario, proximaEm = anchor, instrucao = instrucao.trim().ifBlank { null }, ativa = ativa, comHorario = comHorario, juntoDaTpa = junto))
                 nav.back()
             }
             if (edit != null) BigButton("Apagar", Modifier.width(140.dp), color = Luluco.Critical) { confirmDelete = true }

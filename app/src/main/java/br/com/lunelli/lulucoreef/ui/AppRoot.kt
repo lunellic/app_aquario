@@ -333,7 +333,11 @@ private fun MainScaffold(vm: MainViewModel, nav: Nav) {
     }
     CompositionLocalProvider(LocalOpenMenu provides { parkFocus(); menuOpen = true }) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().focusRequester(sink).focusable().padding(horizontal = 18.dp, vertical = 14.dp)) { ScreenContent(vm, nav) }
+            // o aviso ocupa uma faixa propria embaixo: a lista encolhe e nenhum botao fica escondido atras dele
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth().focusRequester(sink).focusable().padding(horizontal = 18.dp, vertical = 14.dp)) { ScreenContent(vm, nav) }
+                AvisoComDesfazer(vm, Modifier.align(Alignment.CenterHorizontally))
+            }
             Drawer(vm, menuOpen, nav.stack.first(), onPick = { parkFocus(); menuOpen = false; nav.top(it) }, onClose = { parkFocus(); menuOpen = false })
         }
     }

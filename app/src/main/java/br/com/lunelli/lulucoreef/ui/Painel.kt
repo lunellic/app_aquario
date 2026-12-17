@@ -337,6 +337,12 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
                 if (detail.isNotEmpty()) Muted(detail, maxLines = 2)
                 if (o.dueAt.toLocalDate(vm.zone) != day) Muted("vencida em ${fmtDay(o.dueAt)}")
             }
+            // acabou de ser marcado: o certo se desenha ao lado do estado
+            val novo = remember(o.log?.id, o.state) { o.state == OccState.FEITO && (o.log?.feitoEm ?: 0L) > System.currentTimeMillis() - 3_000 }
+            if (novo) {
+                CertoDesenhado(28.dp, Luluco.ZoneIdeal)
+                Spacer(Modifier.width(10.dp))
+            }
             when (o.state) {
                 // mostra a hora real em que foi marcado (com a data, se foi em outro dia)
                 OccState.FEITO -> Badge(o.log?.feitoEm?.let { f -> "feito " + (if (f.toLocalDate(vm.zone) != o.dueAt.toLocalDate(vm.zone)) fmtDateTime(f) else fmtTime(f)) } ?: "feito", Luluco.ZoneIdeal)
@@ -356,13 +362,13 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
                         // forem salvos, a rotina se marca sozinha
                         o.routine.tipo == "teste" && !vm.testsDoneToday(o.routine) ->
                             nav.go(Screen.TestForm(todos = br.com.lunelli.lulucoreef.domain.Params.pedidosPeloTeste(o.routine.titulo).any { it in br.com.lunelli.lulucoreef.domain.Params.OPTIONAL }))
-                        else -> vm.markDone(o)
+                        else -> vm.markDoneComAviso(o)
                     }
                 }
                 // adiar vale para toda atividade e para qualquer dia e hora: quem nao consegue fazer
                 // hoje joga para quando der, em vez de perder a vez ou deixar atrasada para sempre
                 BigButton("Adiar", Modifier.weight(0.9f).testTag("adiar_${o.routine.id}"), color = Luluco.Solid) { adiando = true }
-                BigButton("Pular", Modifier.weight(0.8f), color = Luluco.Solid) { vm.skip(o) }
+                BigButton("Pular", Modifier.weight(0.8f), color = Luluco.Solid) { vm.skipComAviso(o) }
             }
         }
     }

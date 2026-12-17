@@ -123,6 +123,17 @@ class SmokeTest {
                 assertTrue(doses[0].pending)
             }
 
+            // Desfazer do aviso tira o registro e a dose, e o botao Feito volta
+            compose.onNodeWithTag("aviso").assertIsDisplayed()
+            shot("aviso_desfazer")
+            compose.onNodeWithText("Desfazer", ignoreCase = true).performClick()
+            compose.waitUntil(10_000) { runBlocking { app.graph.db.dosings().all().first().none { it.deletedAt == null } } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Feito", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Feito", ignoreCase = true).performScrollTo().performClick()
+            compose.waitUntil(10_000) { runBlocking { app.graph.db.dosings().all().first().count { it.deletedAt == null } == 1 } }
+            // o aviso sai sozinho, e so entao se toca no que estava embaixo dele
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("aviso").fetchSemanticsNodes().isEmpty() }
+
             // Registrar teste de KH
             compose.onNodeWithText("Nova medição", ignoreCase = true).performScrollTo().performClick()
             // roleta: girar o KH marca o parametro como medido
@@ -223,7 +234,7 @@ class SmokeTest {
                 br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_1_2, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_2_3,
                 br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_3_4, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_4_5,
                 br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_5_6, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_6_7, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_7_8,
-                br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_8_9,
+                br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_8_9, br.com.lunelli.lulucoreef.data.AppDb.MIGRATION_9_10,
             ).build()
         open().apply { openHelper.writableDatabase; close() }
 
@@ -256,10 +267,13 @@ class SmokeTest {
         // routines volta sem a coluna da v6 (comHorario), que a migracao 5->6 acrescenta
         val rsql = raw.rawQuery("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'routines'", null).use { it.moveToFirst(); it.getString(0) }
         val rv5 = rsql.replace(", `comHorario` INTEGER NOT NULL", "").replace("`comHorario` INTEGER NOT NULL, ", "")
-        assertTrue("comHorario nao encontrada em: $rsql", rv5 != rsql)
+            // e sem a da v10 (juntoDaTpa), que a migracao 9->10 acrescenta
+            .replace(", `juntoDaTpa` INTEGER NOT NULL", "").replace("`juntoDaTpa` INTEGER NOT NULL, ", "")
+        assertTrue("comHorario ou juntoDaTpa nao encontrada em: $rsql", rv5 != rsql && !rv5.contains("juntoDaTpa"))
         raw.execSQL("DROP TABLE routines")
         raw.execSQL(rv5)
         raw.execSQL("INSERT INTO routines (titulo, id, tipo, recorrencia, horario, ativa, createdAt, updatedAt, pending) VALUES ('TPA', 'r1', 'tpa', 'diaria', '19:00', 1, 1000, 1000, 0)")
+        raw.execSQL("INSERT INTO routines (titulo, id, tipo, recorrencia, intervaloN, horario, ativa, createdAt, updatedAt, pending) VALUES ('Carvao', '898798ab-58c0-4e3e-aab3-095c4bf7b691', 'manutencao', 'a_cada_n_semanas', 4, '19:00', 1, 1000, 1000, 0)")
         raw.execSQL(v1)
         raw.execSQL("INSERT INTO water_tests (medidoEm, parametro, valor, unidade, id, createdAt, updatedAt, pending) VALUES (1000, 'kh', 8.2, 'dKH', 'abc', 1000, 1000, 1)")
         raw.version = 1
@@ -281,6 +295,9 @@ class SmokeTest {
             assertTrue(db.finance().get(e.id)!!.pago)
             // v6: rotina antiga continua com horario
             assertTrue(db.routines().all().first().single { it.id == "r1" }.comHorario)
+            // v10: rotina antiga nao e junto com a TPA, a do carvao e
+            assertEquals(false, db.routines().all().first().single { it.id == "r1" }.juntoDaTpa)
+            assertTrue(db.routines().all().first().single { it.titulo == "Carvao" }.juntoDaTpa)
             val a = br.com.lunelli.lulucoreef.data.Alarm(titulo = "Religar a bomba", hora = 21, minuto = 30)
             db.alarms().upsert(a)
             assertEquals("Religar a bomba", db.alarms().get(a.id)!!.titulo)

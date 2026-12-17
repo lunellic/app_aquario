@@ -174,6 +174,11 @@ data class Routine(
      * porque e ele que compoe a chave da ocorrencia nos registros ja feitos.
      */
     val comHorario: Boolean = true,
+    /**
+     * Junto com a TPA (troca do carvao, limpeza das midias): `intervaloN` conta TPAs e quem calcula a
+     * data e o banco, em toda gravacao (migration 20). Por isso adiar nao pode ser so mudar a data.
+     */
+    val juntoDaTpa: Boolean = false,
     @Serializable(with = TsSerializer::class) val createdAt: Long = System.currentTimeMillis(),
     @Serializable(with = TsSerializer::class) override val updatedAt: Long = System.currentTimeMillis(),
     @Serializable(with = TsSerializer::class) override val deletedAt: Long? = null,

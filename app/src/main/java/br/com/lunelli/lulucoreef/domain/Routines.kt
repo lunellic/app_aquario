@@ -82,7 +82,8 @@ fun adiar(o: Occurrence, para: Long, zone: ZoneId): Adiamento {
     // sem horario, vale o dia escolhido na hora interna da rotina (que so compoe a chave)
     val quando = if (r.comHorario) para else at(alvo.toLocalDate(), r.time(), zone)
     val horario = if (r.comHorario) "%02d:%02d".format(alvo.hour, alvo.minute) else r.horario
-    if (r.isAnchored()) return Adiamento(rotina = r.copy(proximaEm = quando, horario = horario))
+    // junto com a TPA: o banco refaz a data em toda gravacao, entao vai como as de dia da semana
+    if (r.isAnchored() && !r.isJunto()) return Adiamento(rotina = r.copy(proximaEm = quando, horario = horario))
     val fmt = java.time.format.DateTimeFormatter.ofPattern(if (r.comHorario) "dd/MM HH:mm" else "dd/MM")
     val de = Instant.ofEpochMilli(o.dueAt).atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("dd/MM"))
     val log = (o.log ?: RoutineLog(routineId = r.id, previstoPara = o.dueAt, status = "pulado"))
@@ -100,6 +101,8 @@ fun RoutineLog.foiAdiada() = status == "pulado" && observacao?.startsWith(ADIADA
 
 /** Usa proximaEm como data: rotinas por intervalo e atividades de uma vez. */
 fun Routine.isAnchored() = isInterval() || isOnce()
+/** Data calculada pelo banco a partir das TPAs. */
+fun Routine.isJunto() = juntoDaTpa && isInterval()
 fun Routine.intervalDays(): Long = (intervaloN ?: 1).toLong() * (if (recorrencia == "a_cada_n_semanas") 7 else 1)
 
 private fun at(date: LocalDate, time: LocalTime, zone: ZoneId) = date.atTime(time).atZone(zone).toInstant().toEpochMilli()
@@ -329,6 +332,7 @@ fun formatDose(q: Double?, unit: String?): String {
 fun recurrenceText(r: Routine): String {
     val names = listOf("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
     val h = if (r.comHorario) ", " + r.horario.take(5) else ", sem horário"
+    if (r.isJunto() && r.recorrencia == "a_cada_n_semanas") return (if ((r.intervaloN ?: 1) == 1) "em toda TPA" else "junto com a TPA, a cada ${r.intervaloN} TPAs") + h
     return when (r.recorrencia) {
         "diaria" -> "todos os dias$h"
         "dias_da_semana" -> r.diasSemana.orEmpty().sorted().joinToString(", ") { names.getOrElse(it - 1) { "?" } } + h

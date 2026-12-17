@@ -256,22 +256,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- rotinas ----
 
-    private fun log(o: Occurrence, status: String, feitoEm: Long?) {
+    /** Devolve o registro gravado, que e o que o Desfazer do aviso precisa para voltar. */
+    private fun log(o: Occurrence, status: String, feitoEm: Long?): RoutineLog {
         val base = o.log ?: RoutineLog(routineId = o.routine.id, previstoPara = o.dueAt, status = status)
-        save(base.copy(status = status, feitoEm = feitoEm))
+        val novo = base.copy(status = status, feitoEm = feitoEm)
+        save(novo)
         if (o.routine.isInterval() && status != "adiado") {
             save(o.routine.copy(proximaEm = nextAnchor(o.routine, done = status == "feito", now = ts(), zone = zone)))
         }
+        return novo
     }
 
     /** Feito. Rotina de dosagem com produto tambem gera o registro em dosings, com a dose para o volume atual. */
-    fun markDone(o: Occurrence, createDosing: Boolean = true) {
+    fun markDone(o: Occurrence, createDosing: Boolean = true): RoutineLog {
         val at = ts()
-        log(o, "feito", at)
+        val l = log(o, "feito", at)
         val p = o.routine.productId?.let { id -> products.value.firstOrNull { it.id == id } }
         if (createDosing && o.routine.tipo == "dosagem" && p != null) {
             save(Dosing(dosadoEm = at, productId = p.id, quantidade = doseFor(p, volume), unidade = p.doseUnidade, observacao = "Rotina: ${o.routine.titulo}"))
         }
+        return l
+    }
+
+    /** Aviso com Desfazer do Painel (ver AvisoComDesfazer). */
+    val aviso = MutableStateFlow<Aviso?>(null)
+
+    /** Fecha o aviso, se ainda for ele. Devolve false se ja saiu: dois toques no Desfazer valem um. */
+    fun fechaAviso(a: Aviso): Boolean = aviso.compareAndSet(a, null)
+
+    /** Feito e Pular do Painel. O Desfazer e o mesmo da janela da atividade: tira o registro, a dose e devolve a data. */
+    fun markDoneComAviso(o: Occurrence) {
+        val l = markDone(o)
+        aviso.value = Aviso("${o.routine.titulo}: feito") { undo(o.copy(log = l)) }
+    }
+    fun skipComAviso(o: Occurrence) {
+        val l = skip(o)
+        aviso.value = Aviso("${o.routine.titulo}: pulado") { undo(o.copy(log = l)) }
     }
 
     /** Desfaz um "feito" ou "pulado": apaga o registro, a dose gerada por ele e devolve a data da rotina. */

@@ -18,7 +18,7 @@ class Converters {
 
 @Database(
     entities = [TankConfig::class, ParamRange::class, Product::class, Equipment::class, WaterTest::class, WaterChange::class, Dosing::class, Routine::class, RoutineLog::class, Livestock::class, HealthCase::class, HealthEntry::class, Event::class, SpeciesInfo::class, AiAnalysis::class, FinanceEntry::class, ShoppingItem::class, Alarm::class, TimerRow::class],
-    version = 9,
+    version = 10,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -71,7 +71,7 @@ abstract class AppDb : RoomDatabase() {
 
     companion object {
         fun build(context: Context): AppDb =
-            Room.databaseBuilder(context, AppDb::class.java, "luluco.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+            Room.databaseBuilder(context, AppDb::class.java, "luluco.db").addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10).build()
 
         /** v2: water_tests.baixaConfianca. */
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -110,6 +110,13 @@ abstract class AppDb : RoomDatabase() {
         // puxar, nao apaga a referencia la
         db.execSQL("UPDATE tank_config SET salRefKh = 7.6, salRefCa = 365, salRefMg = 1260, salRefEm = '2026-12-03'")
         db.execSQL("ALTER TABLE livestock ADD COLUMN `valorPago` REAL")
+    } }
+    /** v10: rotina junto com a TPA. */
+    val MIGRATION_9_10 = object : Migration(9, 10) { override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE routines ADD COLUMN `juntoDaTpa` INTEGER NOT NULL DEFAULT 0")
+        // as duas que ja sao assim no servidor (carvao e midias): se o tablet enviar uma delas antes de
+        // puxar, nao desliga a regra la
+        db.execSQL("UPDATE routines SET juntoDaTpa = 1 WHERE id IN ('898798ab-58c0-4e3e-aab3-095c4bf7b691', '76626f31-1808-42d7-8f31-8e0bcae54abc')")
     } }
     val MIGRATION_7_8 = object : Migration(7, 8) { override fun migrate(db: SupportSQLiteDatabase) {
         // alarmes que ja existiam vao para o servidor no primeiro envio (pending = 1)

@@ -743,6 +743,19 @@ class AdiarTest {
         assertEquals(listOf<Any?>(em("2026-12-11", "21:30"), "21:30"), listOf(au.rotina!!.proximaEm, au.rotina!!.horario))
     }
 
+    @Test fun juntoComATpaAdiadaViraAtividadeAvulsa() {
+        // o banco refaz proximaEm em toda gravacao: mudar so a data nao adiava nada
+        val carvao = Routine("Carvão", tipo = "manutencao", recorrencia = "a_cada_n_semanas", intervaloN = 4, horario = "19:00", proximaEm = em("2027-01-13", "19:00"), comHorario = false, juntoDaTpa = true)
+        val agora = em("2027-01-13", "20:00")
+        val o = ocorrencias(listOf(carvao), emptyList(), "2027-01-13", agora).single()
+        val a = br.com.lunelli.lulucoreef.domain.adiar(o, em("2027-01-15", "19:00"), zone)
+        assertEquals(null, a.rotina)
+        assertEquals("pulado", a.log!!.status)
+        assertEquals(listOf<Any?>("unica", em("2027-01-15", "19:00"), false), listOf(a.nova!!.recorrencia, a.nova!!.proximaEm, a.nova!!.juntoDaTpa))
+        assertTrue(ocorrencias(listOf(carvao, a.nova!!), listOf(a.log!!), "2027-01-13", agora).none { it.open })
+        assertEquals("junto com a TPA, a cada 4 TPAs, sem horário", br.com.lunelli.lulucoreef.domain.recurrenceText(carvao))
+    }
+
     @Test fun tpaArrastadaAdiadaParaDeCobrar() {
         // TPA de quarta nao feita, vista na sexta (arrastada) e adiada para domingo
         val tpa = Routine("TPA", tipo = "tpa", recorrencia = "dias_da_semana", diasSemana = listOf(3), horario = "19:00", comHorario = false)
