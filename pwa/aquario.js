@@ -43,12 +43,14 @@ async function salvarLinha(tabela, existente, linha, msg) {
     await recarregar();
     fecharFolha();
     toast(msg || 'Salvo.');
-  } catch (err) { toast(`Não salvou: ${err.message}`, true); } finally { ocupado(false); }
+    return true;
+  } catch (err) { toast(`Não salvou: ${err.message}`, true); return false; } finally { ocupado(false); }
 }
 
 // ---------------------------------------------------------------- habitantes
 
 let habHistorico = false;
+let habBusca = ''; // o que esta digitado na lupa do Aquario
 // filtro e ordem ficam guardados neste iPhone
 const habPref = (k, padrao) => { try { return localStorage.getItem(k) || padrao; } catch (_) { return padrao; } };
 const habGuardar = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* ok */ } };
@@ -111,8 +113,16 @@ function desenharAquario(caixa) {
   [...oc.childNodes].forEach((b) => ordem.appendChild(b));
   caixa.appendChild(ordem);
 
-  const lista = (habHistorico ? saiu : ativos).filter(habFiltro);
-  if (!lista.length) { caixa.appendChild(el('div', 'vazio', habHistorico ? 'Ninguém saiu do aquário com esse filtro.' : 'Nenhum habitante com esse filtro.')); return; }
+  const onde = el('div', 'pilha');
+  caixa.appendChild(onde);
+  const pinta = () => { onde.innerHTML = ''; habLista(onde, (habHistorico ? saiu : ativos).filter(habFiltro).filter((h) => casaBusca(habBusca, h.nome_popular, h.nome_cientifico, h.local_no_aquario, h.categoria && rotuloDe(CATEGORIAS, h.categoria)))); };
+  pinta();
+  buscaQueAbre($('#m-abas'), 'Buscar no aquário', habBusca, (v) => { habBusca = v; pinta(); });
+}
+
+/** Os habitantes filtrados, agrupados por tipo. */
+function habLista(caixa, lista) {
+  if (!lista.length) { caixa.appendChild(el('div', 'vazio', habBusca.trim() ? `Ninguém com "${habBusca.trim()}" nesse filtro.` : habHistorico ? 'Ninguém saiu do aquário com esse filtro.' : 'Nenhum habitante com esse filtro.')); return; }
   const porData = habOrdem === 'novos' || habOrdem === 'antigos';
 
   TIPOS_HAB.forEach(([tipo]) => {
@@ -122,6 +132,7 @@ function desenharAquario(caixa) {
     const l = el('div', 'lista');
     grupo.forEach((h) => {
       const item = el('div', 'item clicavel');
+      item.dataset.k = h.id;
       item.appendChild(selo('animal', AREA.animal, 30));
       const c = el('div', 'corpo');
       c.appendChild(el('div', 'titulo', (h.quantidade > 1 ? `${h.quantidade}× ` : '') + h.nome_popular));
@@ -227,14 +238,8 @@ function folhaHabitante(h) {
       linha.appendChild(b);
     }
     c.appendChild(linha);
-    const apagarB = el('button', 'ghost perigo', 'Apagar cadastro (só se foi engano)');
-    apagarB.onclick = async () => {
-      if (!confirm('Apagar este cadastro? Para saída ou morte use os botões de cima, que guardam o histórico.')) return;
-      ocupado(true);
-      try { await apagar('livestock', h.id); await recarregar(); fecharFolha(); toast('Apagado.'); }
-      catch (err) { toast(err.message, true); } finally { ocupado(false); }
-    };
-    c.appendChild(apagarB);
+    botaoSegurar(c, 'Apagar cadastro', 'Só se foi engano. Para saída ou morte, use os botões de cima, que guardam o histórico.',
+      async () => { if (await gravar(() => apagar('livestock', h.id), 'Apagado.')) fecharFolha(); });
   });
 }
 
@@ -307,6 +312,7 @@ function desenharEquipamentos(caixa) {
   const l = el('div', 'lista');
   ativos.sort((a, b) => TIPOS_EQUIP.findIndex((t) => t[0] === a.tipo) - TIPOS_EQUIP.findIndex((t) => t[0] === b.tipo)).forEach((e) => {
     const item = el('div', 'item clicavel');
+    item.dataset.k = e.id;
     item.appendChild(selo('manutencao', AREA.equip, 30));
     const c = el('div', 'corpo');
     c.appendChild(el('div', 'titulo', [e.marca, e.modelo].filter(Boolean).join(' ') || rotuloDe(TIPOS_EQUIP, e.tipo)));
@@ -358,6 +364,7 @@ function desenharProdutos(caixa) {
   const l = el('div', 'lista');
   dados.produtos.forEach((p) => {
     const item = el('div', 'item clicavel');
+    item.dataset.k = p.id;
     item.appendChild(selo('dose', AREA.dose, 30));
     const c = el('div', 'corpo');
     c.appendChild(el('div', 'titulo', p.nome));

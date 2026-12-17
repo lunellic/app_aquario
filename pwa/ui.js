@@ -270,21 +270,6 @@ function mosaico(icone_, cor, valor, unidade, rotulo, extra) {
   return c;
 }
 
-/**
- * Controle segmentado: as opcoes dentro de uma capsula, a escolhida preenchida.
- * Substitui os chips soltos nos periodos, como os 3H / 6H / 12H / 24H do Gluco.
- */
-function segmentado(alvo, opcoes, selecionado, aoEscolher) {
-  alvo.innerHTML = '';
-  alvo.classList.add('seg');
-  opcoes.forEach(([valor, rotulo]) => {
-    const b = el('button', `seg-item${valor === selecionado ? ' ativo' : ''}`, rotulo);
-    b.onclick = () => aoEscolher(valor);
-    alvo.appendChild(b);
-  });
-  return alvo;
-}
-
 function corDaNota(n, temCritico) {
   if (n == null) return 'var(--fraco)';
   if (temCritico) return n >= 65 ? 'var(--aviso)' : 'var(--critico)';

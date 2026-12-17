@@ -161,7 +161,9 @@ function ligarLeitura(caixa, svg, pontos) {
   caixa.appendChild(risca);
   caixa.appendChild(bolha);
 
+  const pende = pendulo(bolha);
   const mostrar = (clienteX) => {
+    pende(clienteX);
     const cx = caixa.getBoundingClientRect();
     const frac = Math.max(0, Math.min(1, (clienteX - cx.left) / cx.width));
     let melhor = pontos[0];

@@ -96,21 +96,25 @@ with sync_playwright() as p:
     pg.route('**/auth/v1/**', rota); pg.route('**/rest/v1/**', rota); pg.route('**/functions/v1/**', rota_fn)
 
     W = lambda ms=450: pg.wait_for_timeout(ms)
-    def aba(n): pg.click(f'#abas button[data-aba="{n}"]'); W(250)
+    def aba(n): pg.evaluate('av.g = []; av.l.slice().forEach((a) => avTira(a, true))'); pg.click(f'#abas button[data-aba="{n}"]'); W(250)
     def mais(nome):
         aba('mais')
         if pg.locator('.voltar-mais').count(): pg.click('.voltar-mais'); W(200)
         pg.locator('.bloco-mais').filter(has=pg.locator('.bloco-nome', has_text=nome)).first.click(); W(350)
     def campo(rotulo, escopo='#folha-conteudo'): return pg.locator(f'{escopo} label.campo:has-text("{rotulo}") input, {escopo} label.campo:has-text("{rotulo}") textarea, {escopo} label.campo:has-text("{rotulo}") select').first
-    def toast(): return pg.inner_text('#toast')
+    def toast(): return pg.evaluate("(av.l[0] || av.g[av.g.length - 1] || {txt: ''}).txt")
+    def segura(sel):
+        a = pg.locator(sel).first if isinstance(sel, str) else sel
+        a.scroll_into_view_if_needed(); q = a.bounding_box()
+        pg.mouse.move(q['x'] + q['width'] / 2, q['y'] + q['height'] / 2); pg.mouse.down(); W(1450); pg.mouse.up()
     def folha_aberta(): return 'hidden' not in (pg.get_attribute('#folha', 'class') or '')
     def fechar():
-        if folha_aberta(): pg.click('#folha-fechar'); W(150)
+        if folha_aberta(): pg.click('#folha-fechar'); W(150); pg.evaluate('av.g = []; av.l.slice().forEach((a) => avTira(a, true))')
     def sec(nome): print('==', nome)
     def foto(nome, cheia=False): pg.screenshot(path=f'/tmp/t_{nome}.png', full_page=cheia)
 
     pg.goto('http://localhost:8777/index.html'); pg.wait_for_selector('#login:not(.hidden)'); W(300)
-    pg.fill('#email', 't@e.com'); pg.fill('#senha', 'x'); pg.click('#login-btn'); W(1500)
+    pg.fill('#email', 't@e.com'); pg.fill('#senha', 'x'); pg.click('#login-btn'); W(1500); pg.add_style_tag(content='#toast, #toast *, #av-n{pointer-events:none!important}')
 
     sec('Painel')
     ok(pg.locator('#params .param').count() >= 4, 'painel sem cards de parametro')
@@ -242,7 +246,7 @@ with sync_playwright() as p:
     pg.click('#mais .chip:has-text("Doses")'); W(250)
     pg.click('#mais .lista .item:has-text("36")'); W()
     ok(pg.input_value('#folha #dose-produto') == 'p1', 'edicao da dose nao trouxe o produto')
-    pg.click('#folha-conteudo button:has-text("Apagar esta dose")'); W(700)
+    segura('#folha-conteudo button:has-text("Apagar esta dose")'); W(700)
     ok([d for d in db.t['dosings'] if d['id'] == 'd1'][0]['deleted_at'] is not None, 'apagar dose nao marcou deleted_at')
     ok(pg.locator('#mais .lista .item:has-text("36")').count() == 0, 'dose apagada continua no jornal')
     pg.click('#mais .chip:has-text("Notas")'); W(250)
@@ -310,7 +314,7 @@ with sync_playwright() as p:
     def linha_hoje(nome): return pg.locator('#hoje .item', has_text=nome).first
     nr = len(db.vivos('routines')); nl2 = len(db.vivos('routine_logs'))
     ok(linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').count() == 1, 'rotina de hoje sem o botao Adiar')
-    linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').click(); W()
+    linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok('Adiar: Reef Roids da noite' in pg.inner_text('#folha-titulo'), 'folha de adiar nao abriu')
     ok(pg.locator('#folha .chip').all_inner_texts() == ['30 min', '1 hora', 'Amanhã'], 'atalhos de adiar errados: %r' % pg.locator('#folha .chip').all_inner_texts())
     alvo = (HOJE_LOCAL - dt.timedelta(hours=6)).replace(hour=8, minute=15, second=0, microsecond=0) + dt.timedelta(days=3)
@@ -328,7 +332,7 @@ with sync_playwright() as p:
     ok(pg.locator('#hoje .item', has_text='Reef Roids da noite').count() == 1, 'a adiada nao pode aparecer hoje de novo')
     # rotina por intervalo, sem horario: so muda a data, sem registro e sem atividade nova
     nr = len(db.vivos('routines')); nl2 = len(db.vivos('routine_logs'))
-    linha_hoje('Limpar o vidro').locator('button:has-text("Adiar")').click(); W()
+    linha_hoje('Limpar o vidro').locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok(pg.locator('#folha .chip').all_inner_texts() == ['Amanhã', 'Em 2 dias', 'Em 1 semana'] and pg.get_attribute('#adiar-quando', 'type') == 'date', 'adiar de tarefa sem horario deveria escolher so o dia')
     pg.click('#folha .chip:has-text("Em 2 dias")'); pg.click('#adiar-confirmar'); W(900)
     vd = [r for r in db.t['routines'] if r['id'] == 'r-vidro'][0]
@@ -336,7 +340,7 @@ with sync_playwright() as p:
     ok(local(vd['proxima_em']) == dia2 + ' 19:00' and vd['horario'] == '19:00:00' and len(db.vivos('routines')) == nr and len(db.vivos('routine_logs')) == nl2, 'adiar rotina por intervalo errado: %r' % vd['proxima_em'])
     ok(pg.locator('#hoje .item', has_text='Limpar o vidro').count() == 0, 'rotina por intervalo adiada continua em hoje')
     # pular fica dentro da folha de adiar
-    linha_hoje('Alimentar os peixes').locator('button:has-text("Adiar")').click(); W()
+    linha_hoje('Alimentar os peixes').locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     pg.click('#folha-conteudo button:has-text("Pular esta vez")'); W(900)
     pl = [l for l in db.vivos('routine_logs') if l['routine_id'] == 'r-alim']
     ok(len(pl) == 1 and pl[0]['status'] == 'pulado' and not pl[0].get('observacao') and not folha_aberta(), 'pular pela folha errado: %r' % pl)
@@ -366,7 +370,7 @@ with sync_playwright() as p:
     ok([l['status'] for l in db.vivos('routine_logs') if l['routine_id'] == 'r-3d'] == ['feito'], 'feito a cada 3 dias sem o registro')
     ok(cobra_em('r-3d', 1) is None and cobra_em('r-3d', 2) is None and cobra_em('r-3d', 3) == 'aberta', 'a cada 3 dias deveria voltar a cobrar so 3 dias depois: %r' % [cobra_em('r-3d', n) for n in (1, 2, 3)])
     linha_hoje('Limpar a bomba').locator('button:has-text("Adiar")').click(); W()
-    pg.click('#folha-conteudo button:has-text("Pular esta vez")'); W(900)
+    pg.click('#menu button:has-text("Pular esta vez")'); W(900)
     ok(local(rot('r-2s')['proxima_em']) == dia_local(14, 18), 'pulado a cada 2 semanas deveria ir para daqui a 14 dias: %r' % rot('r-2s')['proxima_em'])
     ok(cobra_em('r-2s', 13) is None and cobra_em('r-2s', 14) == 'aberta', 'a cada 2 semanas pulada deveria voltar a cobrar em 14 dias')
     # junto com a TPA: a data e do banco, o celular so grava o registro
@@ -390,13 +394,13 @@ with sync_playwright() as p:
     prox = pg.locator('#mais .item').filter(has=pg.locator('button:has-text("Adiar")'))
     ok(prox.count() >= 1, 'proximos 14 dias sem Adiar')
     nome = prox.last.locator('.titulo').inner_text()
-    prox.last.locator('button:has-text("Adiar")').click(); W()
+    prox.last.locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok(('Adiar: ' + nome) in pg.inner_text('#folha-titulo'), 'Adiar dos proximos dias nao abriu a folha certa')
     fechar()
     aba('painel')
     pg.locator('#cal-painel .mes-dia.hoje + .mes-dia').first.click(); W()  # amanha: hoje ja foi todo resolvido acima
     ok(pg.locator('#folha .item button:has-text("Adiar")').count() >= 1, 'dia aberto pelo calendario sem Adiar: ' + pg.inner_text('#folha-conteudo')[:200])
-    pg.locator('#folha .item button:has-text("Adiar")').first.click(); W()
+    pg.locator('#folha .item button:has-text("Adiar")').first.click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok(pg.inner_text('#folha-titulo').startswith('Adiar: '), 'Adiar do calendario nao abriu a folha de adiar')
     fechar()
 
@@ -451,7 +455,7 @@ with sync_playwright() as p:
     ok(len(en) == 1 and en[0]['texto'] == 'Comeu bem' and en[0]['product_id'] == 'p1', 'entrada nao gravou: %r' % en)
     ok('Comeu bem' in pg.inner_text('#folha-conteudo') and 'entradas · 1' in pg.inner_text('#folha-conteudo').lower(), 'entrada nao apareceu no caso')
     campo('O que você observou').fill('Segunda'); pg.click('#folha-conteudo button:has-text("Adicionar entrada")'); W(800)
-    pg.locator('#folha-conteudo .entrada:has-text("Segunda") button').click(); W(800)
+    segura(pg.locator('#folha-conteudo .entrada:has-text("Segunda") button.segura')); W(800)
     ok(len([e for e in db.vivos('health_entries') if e['case_id'] == cid]) == 1, 'apagar entrada nao funcionou')
     foto('caso', True)
     pg.click('#folha-conteudo .chip:has-text("Recuperado")'); W(800)
@@ -464,7 +468,7 @@ with sync_playwright() as p:
     campo('Título').fill('Palhaço com íctio'); pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(800)
     ok(c['titulo'] == 'Palhaço com íctio' and c['livestock_id'] == 'l2', 'editar caso errado: %r' % c)
     pg.click('#folha-conteudo button:has-text("Editar")'); W()
-    pg.click('#folha-conteudo button:has-text("Apagar caso")'); W(800)
+    segura('#folha-conteudo button:has-text("Apagar caso")'); W(800)
     ok(c['deleted_at'] is not None and not folha_aberta(), 'apagar caso nao funcionou')
 
     sec('Quarentena: comeca, lanca lembretes, fecha e tira os futuros')
@@ -732,7 +736,7 @@ with sync_playwright() as p:
     pg.fill('#folha-conteudo input[type=time]', '21:15'); pg.click('#folha-conteudo button.primary'); W(900)
     al = [a for a in db.vivos('alarms') if a['hora'] == 21 and a['minuto'] == 15]
     ok(len(al) == 1, 'alarme novo nao gravou: ' + toast())
-    pg.locator('#mais .item:has-text("08:20") button:has-text("Desligar")').click(); W(900)
+    pg.locator('#mais .item:has-text("08:20") input.chave').click(); W(900)
     ok([a for a in db.t['alarms'] if a['id'] == 'a1'][0]['ativo'] is False, 'desligar alarme nao gravou')
     pg.click('#mais button:has-text("Parar o toque no tablet")'); W(700)
     ok(db.t['tank_config'][0].get('parar_toque_em'), 'parar o toque nao gravou')
@@ -746,10 +750,10 @@ with sync_playwright() as p:
     pg.click('#folha-conteudo button.primary'); W(900)
     rn = [r for r in db.vivos('routines') if r['titulo'] == 'Limpar skimmer']
     ok(len(rn) == 1 and rn[0]['tipo'] == 'manutencao', 'rotina nova nao gravou: ' + toast())
-    pg.locator('#mais .item:has-text("Limpar skimmer") button:has-text("Desligar")').click(); W(900)
+    pg.locator('#mais .item:has-text("Limpar skimmer") input.chave').click(); W(900)
     ok(rn and rn[0]['ativa'] is False, 'desligar rotina nao gravou')
     pg.click('#mais .corpo:has-text("Limpar skimmer")'); W()
-    pg.click('#folha-conteudo button:has-text("Apagar rotina")'); W(900)
+    segura('#folha-conteudo button:has-text("Apagar rotina")'); W(900)
     ok(rn and rn[0]['deleted_at'] is not None, 'apagar rotina nao gravou')
 
     sec('Produtos e equipamentos')
@@ -809,11 +813,11 @@ with sync_playwright() as p:
     pg.click('#folha .chip:has-text("Manutenção")'); campo('Título').fill('Limpeza das mídias')
     pg.click('#folha .chip:has-text("Junto com a TPA")'); W(150)
     ok('Se a TPA mudar de dia' in pg.inner_text('#folha-conteudo') and not campo('Próxima em').is_visible(), 'junto com a TPA deveria explicar a data e esconder o campo Proxima em')
-    campo('A cada quantas semanas').fill('9')
+    campo('A cada quantas TPAs').fill('8')
     pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(900)
     jc = [r for r in db.vivos('routines') if r['titulo'] == 'Limpeza das mídias']
-    ok(len(jc) == 1 and jc[0]['recorrencia'] == 'a_cada_n_semanas' and jc[0]['junto_da_tpa'] is True and jc[0]['intervalo_n'] == 9 and jc[0]['depois_da_tpa'] is False, 'rotina junto com a TPA gravou errado: %r' % jc)
-    ok('junto com a TPA, a cada 9 semanas' in pg.locator('#mais .item', has_text='Limpeza das mídias').inner_text(), 'lista de rotinas sem o rotulo junto com a TPA')
+    ok(len(jc) == 1 and jc[0]['recorrencia'] == 'a_cada_n_semanas' and jc[0]['junto_da_tpa'] is True and jc[0]['intervalo_n'] == 8 and jc[0]['depois_da_tpa'] is False, 'rotina junto com a TPA gravou errado: %r' % jc)
+    ok('junto com a TPA, a cada 8 TPAs' in pg.locator('#mais .item', has_text='Limpeza das mídias').inner_text(), 'lista de rotinas sem o rotulo junto com a TPA')
     pg.click('#mais .corpo:has-text("Limpeza das mídias")'); W()
     ok(pg.locator('#folha .chip.ativo').all_inner_texts().count('Junto com a TPA') == 1, 'editar nao reabre com junto com a TPA marcado')
     pg.click('#folha .chip:has-text("A cada N semanas")'); pg.click('#folha-conteudo button.primary:has-text("Salvar")'); W(900)

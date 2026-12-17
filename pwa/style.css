@@ -180,23 +180,6 @@ button:disabled { opacity: 0.5; }
 button.ghost { background: none; color: var(--suave); font-size: 22px; padding: 6px 10px; }
 button.mini { padding: 8px 12px; font-size: 13px; border-radius: 10px; flex: none; }
 
-/* ---------------------------------------------------------------- avisos */
-#toast {
-  position: fixed;
-  left: 16px; right: 16px;
-  bottom: calc(var(--safe-b) + 72px);
-  background: var(--solido);
-  border: 1px solid var(--borda);
-  border-radius: 12px;
-  padding: 12px 14px;
-  font-size: 14px;
-  z-index: 20;
-  text-align: center;
-}
-#toast.erro-toast { border-color: var(--critico); color: var(--critico); }
-
-#carregando { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(11, 14, 19, 0.6); z-index: 30; }
-.spin { width: 26px; height: 26px; border: 2px solid var(--borda); border-top-color: var(--pool); border-radius: 50%; animation: gira 0.8s linear infinite; }
 @keyframes gira { to { transform: rotate(360deg); } }
 
 @media (max-width: 360px) {

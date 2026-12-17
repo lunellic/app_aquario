@@ -93,11 +93,16 @@ async function api(caminho, opcoes = {}, repetir = true) {
   return r.status === 204 ? null : r.json();
 }
 
-const buscar = (tabela, query) => api(`${tabela}?${query}`);
-const inserir = (tabela, linha) => api(tabela, { method: 'POST', body: JSON.stringify(linha) });
+const buscar = (tabela, query) => api(`${tabela}?${query}`).then((r) => { progresso(true); return r; });
+// toda gravacao e anotada com o valor de antes: e o que o Desfazer do aviso devolve (movimento.js)
+const inserir = async (tabela, linha) => { const r = await api(tabela, { method: 'POST', body: JSON.stringify(linha) }); anota('novo', tabela, r); return r; };
 /** PATCH por id. `updated_at` vai junto porque a sincronizacao do app resolve conflito por ele. */
-const atualizar = (tabela, id, campos) =>
-  api(`${tabela}?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ ...campos, updated_at: new Date().toISOString() }) });
+const atualizar = async (tabela, id, campos) => {
+  const antes = antesDe(tabela, id, campos);
+  const r = await api(`${tabela}?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ ...campos, updated_at: new Date().toISOString() }) });
+  anota('muda', tabela, r, antes);
+  return r;
+};
 const apagar = (tabela, id) => atualizar(tabela, id, { deleted_at: new Date().toISOString() });
 
 // ---------------------------------------------------------------- regras (espelho do app do tablet)
@@ -311,6 +316,7 @@ let dados = {
 };
 
 async function carregar() {
+  const v = escritas;
   const desde = iso(new Date(Date.now() - 120 * DIA_MS));
   const [tanque, ranges, testes, rotinas, logs, produtos, tpas, doses, notas, financas, compras, casos, entradas, fichas, habitantes, equipamentos] = await Promise.all([
     buscar('tank_config', 'deleted_at=is.null&limit=1'),
@@ -330,6 +336,7 @@ async function carregar() {
     buscar('livestock', 'deleted_at=is.null&order=nome_popular&limit=500'),
     buscar('equipment', 'deleted_at=is.null&order=tipo&limit=200'),
   ]);
+  if (leituraVelha(v)) return carregar();
   dados.tanque = (tanque || [])[0] || null;
   dados.ranges = {};
   (ranges || []).forEach((r) => { dados.ranges[r.parametro] = r; });
@@ -400,16 +407,9 @@ function abrirFolha(titulo, construir) {
   c.innerHTML = '';
   construir(c);
   $('#folha').classList.remove('hidden');
+  folhaMudou(true);
 }
-function fecharFolha() { $('#folha').classList.add('hidden'); }
-
-function toast(msg, erro) {
-  const t = $('#toast');
-  t.textContent = msg;
-  t.className = erro ? 'erro-toast' : '';
-  setTimeout(() => { t.className = 'hidden'; }, erro ? 5000 : 2200);
-}
-const ocupado = (on) => { $('#carregando').classList.toggle('hidden', !on); };
+function fecharFolha() { $('#folha').classList.add('hidden'); folhaMudou(false); }
 
 function hhmm(ms) {
   const d = new Date(ms);
@@ -569,6 +569,8 @@ function desenharHoje() {
     const semHora = o.rotina.com_horario === false;
     const atrasada = !resolvido && agora >= (semHora ? diaDe(o.due).getTime() + DIA_MS : o.due);
     const item = el('div', 'item');
+    item.dataset.k = `${o.rotina.id}|${o.due}`;
+    item.dataset.st = resolvido ? st : 'aberto';
     const [ic, cor] = areaDaRotina(o.rotina.tipo);
     item.appendChild(selo(ic, resolvido ? '#5B6573' : cor));
 
@@ -611,7 +613,8 @@ function desenharHoje() {
       // adiar para qualquer dia e hora (e pular, la dentro): quem nao vai fazer agora joga para
       // quando der, em vez de deixar atrasada
       const ad = el('button', 'mini ghost', 'Adiar');
-      ad.onclick = () => folhaAdiar(o);
+      ad.setAttribute('aria-haspopup', 'menu');
+      ad.onclick = () => menuAdiar(ad, o);
       acoes.appendChild(ad);
       item.appendChild(acoes);
     }
@@ -639,7 +642,7 @@ function planoDeAdiar(o, paraMs) {
   const [hh, mm] = String(r.horario || '20:00').split(':').map(Number);
   const quando = comHora ? alvo : new Date(alvo.getFullYear(), alvo.getMonth(), alvo.getDate(), hh, mm);
   const horario = comHora ? `${dois(alvo.getHours())}:${dois(alvo.getMinutes())}` : r.horario;
-  if (['a_cada_n_dias', 'a_cada_n_semanas', 'unica'].includes(r.recorrencia)) {
+  if (['a_cada_n_dias', 'a_cada_n_semanas', 'unica'].includes(r.recorrencia) && !r.junto_da_tpa) {
     return { rotina: { proxima_em: quando.toISOString(), horario } };
   }
   const dm = (d) => `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`;
@@ -654,17 +657,50 @@ function planoDeAdiar(o, paraMs) {
   };
 }
 
+/** Atalhos de adiar, iguais no menu e na folha. Sem horario, so o dia muda. */
+function atalhosDeAdiar(o) {
+  const comHora = o.rotina.com_horario !== false;
+  const agora = Date.now();
+  const base = Math.max(agora, o.due);
+  const h = new Date(o.due);
+  const hoje = diaDaAgenda(agora);
+  const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1, h.getHours(), h.getMinutes()).getTime();
+  // atividade de um dia que ainda vem: "amanha" cairia nela mesma ou antes dela. Conta do dia dela
+  const frente = amanha <= o.due;
+  const dia1 = frente ? new Date(h.getFullYear(), h.getMonth(), h.getDate() + 1, h.getHours(), h.getMinutes()).getTime() : amanha;
+  const r1 = frente ? 'Dia seguinte' : 'Amanhã';
+  return comHora ? [['30 min', base + 30 * 60000], ['1 hora', base + 60 * 60000], [r1, dia1]]
+    : [[r1, dia1], [frente ? '2 dias depois' : 'Em 2 dias', dia1 + DIA_MS], [frente ? '1 semana depois' : 'Em 1 semana', dia1 + 6 * DIA_MS]];
+}
+
+/** Grava o adiamento de `o` para `quando` (ms). Devolve true se deu certo. */
+async function adiarPara(o, quando) {
+  const comHora = o.rotina.com_horario !== false;
+  if (comHora && quando <= Date.now()) { toast('Escolha um horário daqui para a frente.', true); return false; }
+  if (!comHora && diaDe(quando).getTime() < diaDaAgenda(Date.now()).getTime()) { toast('Escolha um dia de hoje em diante.', true); return false; }
+  const p = planoDeAdiar(o, quando);
+  ocupado(true);
+  try {
+    if (p.rotina) await atualizar('routines', o.rotina.id, p.rotina);
+    else {
+      // ja existe registro aberto da vez (adiamento antigo de 30 min)? aproveita o mesmo
+      if (o.log && o.log.id && o.log.status === 'adiado') await atualizar('routine_logs', o.log.id, { status: 'pulado', feito_em: null, observacao: p.log.observacao });
+      else await inserir('routine_logs', p.log);
+      await inserir('routines', p.nova);
+    }
+    await recarregar();
+    fecharFolha();
+    toast(`Adiada para ${new Date(quando).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}${comHora ? ` às ${hhmm(quando)}` : ''}.`);
+    return true;
+  } catch (e) { toast(`Não salvou: ${e.message}`, true); return false; } finally { ocupado(false); }
+}
+
 function folhaAdiar(o) {
   abrirFolha(`Adiar: ${o.rotina.titulo}`, (c) => {
     const comHora = o.rotina.com_horario !== false;
-    const agora = Date.now();
-    const base = Math.max(agora, o.due);
     const h = new Date(o.due);
-    const hoje = diaDaAgenda(agora);
-    const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1, h.getHours(), h.getMinutes()).getTime();
-    const atalhos = comHora ? [['30 min', base + 30 * 60000], ['1 hora', base + 60 * 60000], ['Amanhã', amanha]]
-      : [['Amanhã', amanha], ['Em 2 dias', amanha + DIA_MS], ['Em 1 semana', amanha + 6 * DIA_MS]];
-    let quando = comHora ? base + 60 * 60000 : amanha;
+    const atalhos = atalhosDeAdiar(o);
+    let quando = comHora ? atalhos[1][1] : atalhos[0][1];
     const ca = el('div', 'chips');
     c.appendChild(ca);
     const l = el('label', 'campo');
@@ -688,27 +724,10 @@ function folhaAdiar(o) {
     c.appendChild(el('div', 'sub', 'Ela sai de hoje e volta a aparecer e avisar na data escolhida.'));
     const s = el('button', 'primary', 'Adiar');
     s.id = 'adiar-confirmar';
-    s.onclick = async () => {
-      if (comHora && quando <= Date.now()) { toast('Escolha um horário daqui para a frente.', true); return; }
-      if (!comHora && diaDe(quando).getTime() < diaDaAgenda(Date.now()).getTime()) { toast('Escolha um dia de hoje em diante.', true); return; }
-      const p = planoDeAdiar(o, quando);
-      ocupado(true);
-      try {
-        if (p.rotina) await atualizar('routines', o.rotina.id, p.rotina);
-        else {
-          // ja existe registro aberto da vez (adiamento antigo de 30 min)? aproveita o mesmo
-          if (o.log && o.log.id && o.log.status === 'adiado') await atualizar('routine_logs', o.log.id, { status: 'pulado', feito_em: null, observacao: p.log.observacao });
-          else await inserir('routine_logs', p.log);
-          await inserir('routines', p.nova);
-        }
-        await recarregar();
-        fecharFolha();
-        toast('Adiada.');
-      } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
-    };
+    s.onclick = () => adiarPara(o, quando);
     c.appendChild(s);
     const pular = el('button', 'ghost texto', 'Pular esta vez (não vou fazer)');
-    pular.onclick = async () => { await marcar(o, 'pulado'); fecharFolha(); };
+    pular.onclick = async () => { if (await marcar(o, 'pulado')) fecharFolha(); };
     c.appendChild(pular);
   });
 }
@@ -783,7 +802,8 @@ async function marcar(o, status, retroativo = false) {
   const quando = retroativo ? new Date(o.due).toISOString() : new Date().toISOString();
   ocupado(true);
   try {
-    await registrarRotina(o, status, quando);
+    let parcial = null;
+    try { await registrarRotina(o, status, quando); } catch (e) { if (!e.parcial) throw e; parcial = e; }
     // dosagem marcada como feita tambem lanca a dose, como no tablet
     const prod = dados.produtos.find((p) => p.id === o.rotina.product_id);
     if (status === 'feito' && o.rotina.tipo === 'dosagem' && prod) {
@@ -797,11 +817,15 @@ async function marcar(o, status, retroativo = false) {
         });
       }
     }
-    await recarregar();
-    toast('Marcado.');
+    // a linha muda na hora com o que o banco devolveu; a leitura de tudo vem por tras
+    juntaLocal();
+    desenharTudo();
+    if (parcial) toast(parcial.message, 'parcial'); else toast(`${o.rotina.titulo}: ${status === 'feito' ? 'feito' : 'pulado'}.`);
+    recarregar().catch(() => {});
+    return true;
   } catch (e) {
-    if (e.parcial) await recarregar().catch(() => {});
-    toast(e.parcial ? e.message : `Não salvou: ${e.message}`, true);
+    toast(`Não salvou: ${e.message}`, true);
+    return false;
   } finally {
     ocupado(false);
   }
@@ -853,9 +877,11 @@ function desenharTudo() {
   desenharMais();
 }
 
-async function recarregar() {
-  await carregar();
-  desenharTudo();
+function recarregar() {
+  return umaLeitura(async () => {
+    try { await carregar(); } catch (e) { if (grupo) grupo.leitura = true; throw e; }
+    desenharTudo();
+  });
 }
 
 // ---------------------------------------------------------------- salvar
@@ -891,33 +917,20 @@ function abrirAba(nome) {
   window.scrollTo(0, 0);
 }
 
-/**
- * A pilula de vidro desliza ate a aba escolhida, em vez de so acender o texto.
- * Anima transform, que o navegador resolve na GPU, entao nao custa quadro nenhum de layout.
- */
-function moverPilula() {
-  const b = document.querySelector('#abas button.ativo');
-  const pil = $('#pilula');
-  if (!b || !pil) return;
-  pil.style.width = `${b.offsetWidth - 10}px`;
-  pil.style.transform = `translateX(${b.offsetLeft + 5}px)`;
-}
-
 async function iniciar() {
   sessao = lerSessao();
   if (sessao && !(await renovar())) sessao = null;
   if (!sessao) { mostrarApp(false); return; }
   mostrarApp(true);
-  ocupado(true);
+  esqueletoMostra();
   try {
     await recarregar();
+    esqueletoTira(true);
+    esqueletoMede();
     avisosRenovar();
     abrirAtalho();
   } catch (e) {
-    toast(`Não deu para carregar: ${e.message}`, true);
-    if (String(e.message).includes('sessão')) { gravarSessao(null); mostrarApp(false); }
-  } finally {
-    ocupado(false);
+    if (String(e.message).includes('sessão')) { esqueletoTira(false); gravarSessao(null); mostrarApp(false); toast('Entre de novo para continuar.', true); } else esqueletoErro(e.message);
   }
 }
 
@@ -977,9 +990,9 @@ function ligar() {
     let pendente = false;
     const digitando = () => !$('#folha').classList.contains('hidden')
       || [...document.querySelectorAll('#aba-registrar input[type=number], #aba-registrar input[type=text], #aba-registrar textarea')].some((i) => i.value);
-    const recarregarSePuder = () => { if (pendente && !digitando()) location.reload(); };
+    const recarregarSePuder = () => { if (pendente && !digitando() && !ocupadoAgora()) location.reload(); };
     navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha) { pendente = true; recarregarSePuder(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha) { pendente = true; setTimeout(recarregarSePuder, 400); } });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
       recarregarSePuder();

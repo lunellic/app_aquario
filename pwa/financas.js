@@ -160,6 +160,7 @@ function resumoDoCiclo(caixa) {
       lista.appendChild(i);
       if (aberta) {
         const sub = el('div', 'lista sublista');
+        sub.dataset.l = `sub:${c}`;
         doCat.forEach((e) => sub.appendChild(linhaLancamento(e)));
         lista.appendChild(sub);
       }
@@ -218,6 +219,8 @@ function detalheDoCiclo(caixa) {
 function linhaLancamento(e) {
   const quitado = podeQuitar(e) && e.pago;
   const i = el('div', 'item');
+  i.dataset.k = e.id;
+  i.dataset.st = quitado ? 'feito' : emAberto(e) ? 'aberto' : '';
   const entrada = e.tipo === 'receita' || e.tipo === 'aporte';
   i.appendChild(selo(entrada ? 'financas' : 'dose', quitado ? '#5B6573' : entrada ? AREA.financas : AREA.calc, 30));
   // data, estado e forma vao todos para a linha de baixo: na largura do iPhone o titulo quebrava
@@ -236,6 +239,7 @@ function linhaLancamento(e) {
   else if (quitado) v.style.color = 'var(--fraco)';
   i.appendChild(v);
   i.onclick = () => (podeQuitar(e) ? folhaQuitar(e) : folhaLancamento(e));
+  if (emAberto(e)) deslizavel(i, [['Já paguei', 'certo', 'bom', () => gravar(() => atualizar('finance_entries', e.id, { pago: true }), `${e.descricao || catRotulo(e.categoria)}: paga.`)], ['Editar', 'editar', '', () => folhaLancamento(e)]]);
   return i;
 }
 
@@ -467,13 +471,8 @@ function folhaLancamento(existente) {
     c.appendChild(salvar);
 
     if (editando) {
-      const del = el('button', null, 'Apagar');
-      del.onclick = async () => {
-        ocupado(true);
-        try { await apagar('finance_entries', existente.id); await recarregar(); fecharFolha(); toast('Apagado.'); }
-        catch (err) { toast(err.message, true); } finally { ocupado(false); }
-      };
-      c.appendChild(del);
+      botaoSegurar(c, 'Apagar lançamento', existente.parcelas > 1 ? `Segure para apagar. Sai só a parcela ${existente.parcela} de ${existente.parcelas}.` : 'Segure para apagar. Ele sai do balanço e da caixinha.',
+        async () => { if (await gravar(() => apagar('finance_entries', existente.id), 'Apagado.')) fecharFolha(); });
     }
   });
 }
@@ -503,6 +502,7 @@ function aCaixinha(caixa) {
   linhas.slice(0, 80).forEach(([e, saldo]) => {
     const d = caixaDelta(e);
     const i = el('div', 'item');
+    i.dataset.k = e.id;
     i.appendChild(selo('financas', d > 0 ? AREA.financas : AREA.calc, 30));
     const c = el('div', 'corpo');
     c.appendChild(el('div', 'titulo', e.descricao || formaTexto(e)));
@@ -538,6 +538,8 @@ function aListaDeCompras(caixa) {
     b.onclick = (ev) => { ev.stopPropagation(); folhaComprei(it); };
     i.appendChild(b);
     i.onclick = () => folhaItem(it);
+    i.dataset.k = it.id;
+    deslizavel(i, [['Comprei', 'comprar', 'bom', () => folhaComprei(it)], ['Apagar', 'apagar', 'mau', () => gravar(() => apagar('shopping_items', it.id), `${it.nome}: apagado.`)]]);
     lista.appendChild(i);
   });
   caixa.appendChild(lista);
@@ -554,6 +556,7 @@ function aListaDeCompras(caixa) {
       if (it.valor_pago) i.appendChild(el('div', 'valor-linha', dinheiro(it.valor_pago)));
       // Comprado tambem abre: era a unica lista do app onde a linha nao tinha volta.
       i.onclick = () => folhaItem(it);
+      i.dataset.k = it.id;
       l2.appendChild(i);
     });
     caixa.appendChild(l2);
@@ -601,13 +604,7 @@ function folhaItem(existente) {
     // editar ou marcar como comprado, e marcar algo que nunca foi comprado como comprado
     // sujaria o historico de gasto so para tirar a linha da tela.
     if (existente) {
-      const del = el('button', null, 'Apagar');
-      del.onclick = async () => {
-        ocupado(true);
-        try { await apagar('shopping_items', existente.id); await recarregar(); fecharFolha(); toast('Apagado.'); }
-        catch (err) { toast(err.message, true); } finally { ocupado(false); }
-      };
-      c.appendChild(del);
+      botaoSegurar(c, 'Apagar item', null, async () => { if (await gravar(() => apagar('shopping_items', existente.id), 'Apagado.')) fecharFolha(); });
     }
   });
 }

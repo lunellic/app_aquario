@@ -137,6 +137,7 @@ function desenharSaude(caixa) {
     const ultima = ent.reduce((a, e) => Math.max(a, new Date(e.registrado_em).getTime()), new Date(cs.aberto_em).getTime());
     const parado = !cs.fechado_em && Date.now() - ultima > 7 * DIA_MS;
     const it = el('div', 'item clicavel');
+    it.dataset.k = cs.id;
     it.appendChild(selo('saude', AREA.saude, 30));
     const c = el('div', 'corpo');
     c.appendChild(el('div', 'titulo', cs.titulo));
@@ -217,13 +218,10 @@ function folhaCasoForm(caso, habitanteId) {
     };
     c.appendChild(s);
     if (caso) {
-      const ap = el('button', 'ghost perigo', 'Apagar caso');
-      ap.onclick = async () => {
-        if (!confirm('Apagar este caso? Ele e as entradas deixam de aparecer.')) return;
+      botaoSegurar(c, 'Apagar caso', 'Segure para apagar. Ele e as entradas deixam de aparecer.', async () => {
         const ok = await gravar(async () => { await apagar('health_cases', caso.id); await tirarLembretesDaQuarentena(caso.id); }, 'Caso apagado.');
         if (ok) fecharFolha();
-      };
-      c.appendChild(ap);
+      });
     }
   });
 }
@@ -331,15 +329,11 @@ function folhaCaso(id) {
       const it = el('div', 'card entrada');
       it.appendChild(el('div', 'sub', `${ddmm(e.registrado_em)} ${hhmm(e.registrado_em)}${e.product_id ? ` · ${nomesP[e.product_id] || 'produto'}` : ''}${e.foto_path ? ' · tem foto (aparece no tablet)' : ''}`));
       if (e.texto) it.appendChild(el('div', null, e.texto));
-      const ap = el('button', 'mini ghost perigo', 'apagar');
-      ap.onclick = async () => {
-        if (!confirm('Apagar esta entrada?')) return;
-        if (await gravar(() => apagar('health_entries', e.id), 'Entrada apagada.')) folhaCaso(id);
-      };
-      it.appendChild(ap);
+      botaoSegurar(it, 'apagar', '', async () => { if (await gravar(() => apagar('health_entries', e.id), 'Entrada apagada.')) folhaCaso(id); }, true);
       c.appendChild(it);
     });
   });
+  folhaRefaz = () => folhaCaso(id);
 }
 
 // ---------------------------------------------------------------- quarentena

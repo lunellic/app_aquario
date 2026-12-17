@@ -99,21 +99,17 @@ async function gravar(fn, msg) {
     toast(msg);
     return true;
   } catch (e) {
-    if (e.parcial) await recarregar().catch(() => {});
-    toast(e.parcial ? e.message : `Não salvou: ${e.message}`, true);
+    // o registro entrou e so a data da rotina nao: a folha fecha, senao salvar de novo duplicaria
+    if (e.parcial) { await recarregar().catch(() => {}); toast(e.message, 'parcial'); return true; }
+    toast(`Não salvou: ${e.message}`, true);
     return false;
   } finally {
     ocupado(false);
   }
 }
 
-function botaoApagar(c, rotulo, pergunta, tabela, id) {
-  const ap = el('button', 'ghost perigo', rotulo);
-  ap.onclick = async () => {
-    if (!confirm(pergunta)) return;
-    if (await gravar(() => apagar(tabela, id), 'Apagado.')) fecharFolha();
-  };
-  c.appendChild(ap);
+function botaoApagar(c, rotulo, tabela, id) {
+  botaoSegurar(c, rotulo, null, async () => { if (await gravar(() => apagar(tabela, id), 'Apagado.')) fecharFolha(); });
 }
 
 // ---------------------------------------------------------------- teste
@@ -213,7 +209,7 @@ function folhaEditarTeste(t) {
       if (ok) fecharFolha();
     };
     c.appendChild(s);
-    botaoApagar(c, 'Apagar este teste', `Apagar ${ROTULOS[t.parametro]} ${formatar(t.parametro, Number(t.valor))}?`, 'water_tests', t.id);
+    botaoApagar(c, 'Apagar este teste', 'water_tests', t.id);
   });
 }
 
@@ -222,6 +218,10 @@ function folhaEditarTeste(t) {
 function formTpa(c, t, aoSalvar) {
   const litros = campo(c, 'Litros trocados', t ? String(t.litros).replace('.', ',') : '', 'numero', 'ex.: 12');
   litros.id = 'tpa-litros';
+  const cubo = cuboDaTpa();
+  c.appendChild(cubo.el);
+  litros.oninput = () => cubo.poe(numero(litros.value));
+  requestAnimationFrame(() => cubo.poe(numero(litros.value)));
   const sal = campo(c, 'Salinidade da água nova (opcional)', t && t.salinidade_nova_agua != null ? formatar('salinidade', Number(t.salinidade_nova_agua)) : '', 'numero', 'ex.: 25 ou 1,025');
   const temp = campo(c, 'Temperatura da água nova, °C (opcional)', t && t.temperatura_nova_agua != null ? String(t.temperatura_nova_agua).replace('.', ',') : '', 'numero', 'ex.: 26');
   const marca = campo(c, 'Sal', t ? t.sal : (dados.tanque && dados.tanque.sal_atual), 'text', 'marca do sal');
@@ -360,19 +360,19 @@ function formNota(c, n, aoSalvar) {
 function folhaTpa(t) {
   abrirFolha('Editar TPA', (c) => {
     formTpa(c, t, fecharFolha);
-    botaoApagar(c, 'Apagar esta TPA', `Apagar a TPA de ${String(t.litros).replace('.', ',')} L?`, 'water_changes', t.id);
+    botaoApagar(c, 'Apagar esta TPA', 'water_changes', t.id);
   });
 }
 function folhaDose(d) {
   abrirFolha('Editar dose', (c) => {
     formDose(c, d, fecharFolha);
-    botaoApagar(c, 'Apagar esta dose', 'Apagar esta dose?', 'dosings', d.id);
+    botaoApagar(c, 'Apagar esta dose', 'dosings', d.id);
   });
 }
 function folhaNota(n) {
   abrirFolha('Editar nota', (c) => {
     formNota(c, n, fecharFolha);
-    botaoApagar(c, 'Apagar esta nota', 'Apagar esta nota?', 'events', n.id);
+    botaoApagar(c, 'Apagar esta nota', 'events', n.id);
   });
 }
 
@@ -454,6 +454,7 @@ function animaisParaMudar(caixa) {
 
 const J_FILTROS = [['todos', 'Tudo'], ['teste', 'Testes'], ['tpa', 'TPAs'], ['dose', 'Doses'], ['nota', 'Notas'], ['financas', 'Finanças'], ['saude', 'Saúde']];
 let jFiltro = 'todos';
+let jBusca = ''; // o que esta digitado na lupa do Jornal
 
 /** Tudo que aconteceu, do mais novo para o mais velho, com o que abre ao tocar. */
 function itensDoJornal() {
@@ -461,33 +462,33 @@ function itensDoJornal() {
   const nomes = {};
   (dados.produtosTodos || dados.produtos).forEach((p) => { nomes[p.id] = p.nome; });
   dados.testes.forEach((t) => itens.push({
-    tipo: 'teste', em: new Date(t.medido_em).getTime(),
+    tipo: 'teste', tab: 'water_tests', id: t.id, em: new Date(t.medido_em).getTime(),
     titulo: `${ROTULOS[t.parametro] || t.parametro}: ${formatar(t.parametro, Number(t.valor))} ${UNIDADES[t.parametro] || ''}`.trim(),
     sub: ['teste de água', t.baixa_confianca ? 'leitura duvidosa' : null, t.observacao].filter(Boolean).join(' · '),
     cor: AREA.teste, ic: 'teste', abrir: () => folhaEditarTeste(t),
   }));
   dados.tpas.forEach((t) => itens.push({
-    tipo: 'tpa', em: new Date(t.feita_em).getTime(), titulo: `TPA de ${String(t.litros).replace('.', ',')} L`,
+    tipo: 'tpa', tab: 'water_changes', id: t.id, em: new Date(t.feita_em).getTime(), titulo: `TPA de ${String(t.litros).replace('.', ',')} L`,
     sub: [t.salinidade_nova_agua ? `água nova a ${formatar('salinidade', Number(t.salinidade_nova_agua))}` : null, t.metodo, t.observacao].filter(Boolean).join(' · ') || 'troca de água',
     cor: AREA.tpa, ic: 'tpa', abrir: () => folhaTpa(t),
   }));
   dados.doses.forEach((d) => itens.push({
-    tipo: 'dose', em: new Date(d.dosado_em).getTime(),
+    tipo: 'dose', tab: 'dosings', id: d.id, em: new Date(d.dosado_em).getTime(),
     titulo: `${nomes[d.product_id] || 'Dose'}: ${d.quantidade == null ? '' : String(d.quantidade).replace('.', ',')} ${d.unidade || ''}`.trim(),
     sub: ['dosagem', d.observacao].filter(Boolean).join(' · '), cor: AREA.dose, ic: 'dose', abrir: () => folhaDose(d),
   }));
   dados.notas.forEach((n) => itens.push({
-    tipo: 'nota', em: new Date(n.ocorrido_em).getTime(), titulo: n.texto || 'Nota',
+    tipo: 'nota', tab: 'events', id: n.id, em: new Date(n.ocorrido_em).getTime(), titulo: n.texto || 'Nota',
     sub: rotuloDe(NOTA_TIPOS, n.tipo).toLowerCase(), cor: AREA.jornal, ic: 'nota', abrir: () => folhaNota(n),
   }));
   dados.financas.forEach((e) => itens.push({
-    tipo: 'financas', em: new Date(e.lancado_em).getTime(),
+    tipo: 'financas', tab: 'finance_entries', id: e.id, em: new Date(e.lancado_em).getTime(),
     titulo: `${e.descricao || catRotulo(e.categoria)}: ${dinheiro(e.valor)}`,
     sub: ['finanças', formaTexto(e), parcelaTexto(e)].filter(Boolean).join(' · '),
     cor: AREA.financas, ic: 'financas', abrir: () => folhaLancamento(e),
   }));
   dados.casos.forEach((cs) => itens.push({
-    tipo: 'saude', em: new Date(cs.aberto_em).getTime(), titulo: cs.titulo,
+    tipo: 'saude', tab: 'health_cases', id: cs.id, em: new Date(cs.aberto_em).getTime(), titulo: cs.titulo,
     sub: `saúde · ${rotuloDe(CASO_TIPOS, cs.tipo).toLowerCase()}${cs.fechado_em ? ' · fechado' : ' · em aberto'}`,
     cor: AREA.saude, ic: 'saude', abrir: () => folhaCaso(cs.id),
   }));
@@ -508,6 +509,9 @@ function listaDoJornal(itens) {
     item.appendChild(c);
     item.appendChild(el('span', 'medicao-seta', '›'));
     item.onclick = i.abrir;
+    item.dataset.k = `${i.tab}|${i.id}`;
+    // caso de saude tem lembretes ligados a ele: apagar so por dentro
+    deslizavel(item, [['Corrigir', 'editar', '', i.abrir]].concat(i.tipo === 'saude' ? [] : [['Apagar', 'apagar', 'mau', () => gravar(() => apagar(i.tab, i.id), 'Apagado.')]]));
     lista.appendChild(item);
   });
   return lista;
@@ -518,7 +522,14 @@ function oJornal(caixa) {
   chips(f, J_FILTROS, jFiltro, (v) => { jFiltro = v; desenharMais(); });
   caixa.appendChild(f);
   caixa.appendChild(el('div', 'sub', 'Toque num registro para corrigir ou apagar.'));
-  const itens = itensDoJornal().filter((i) => jFiltro === 'todos' || i.tipo === jFiltro);
-  if (!itens.length) { caixa.appendChild(el('div', 'vazio', 'Nada registrado ainda.')); return; }
-  caixa.appendChild(listaDoJornal(itens.slice(0, 250)));
+  const onde = el('div', 'pilha');
+  caixa.appendChild(onde);
+  const pinta = () => {
+    onde.innerHTML = '';
+    const itens = itensDoJornal().filter((i) => (jFiltro === 'todos' || i.tipo === jFiltro) && casaBusca(jBusca, i.titulo, i.sub, ddmm(i.em)));
+    if (!itens.length) { onde.appendChild(el('div', 'vazio', jBusca.trim() ? `Nada com "${jBusca.trim()}".` : 'Nada registrado ainda.')); return; }
+    onde.appendChild(listaDoJornal(itens.slice(0, 250)));
+  };
+  pinta();
+  buscaQueAbre($('#m-abas'), 'Buscar no Jornal', jBusca, (v) => { jBusca = v; pinta(); });
 }

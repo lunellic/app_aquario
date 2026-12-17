@@ -191,7 +191,8 @@ function folhaAtividade(dia, depois) {
 function acoesAdiar(o) {
   const acoes = el('div', 'acoes-rotina');
   const ad = el('button', 'mini ghost', 'Adiar');
-  ad.onclick = (e) => { e.stopPropagation(); folhaAdiar(o); };
+  ad.setAttribute('aria-haspopup', 'menu');
+  ad.onclick = (e) => { e.stopPropagation(); menuAdiar(ad, o); };
   acoes.appendChild(ad);
   return acoes;
 }

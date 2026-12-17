@@ -11,6 +11,7 @@ const REL_PRESETS = [5, 10, 15];
 const REL_DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
 let relCaixa = null;
 let relTique = null;
+let relNome = ''; // nome do timer digitado, que a tela redesenhada nao pode apagar
 
 const hm = (h, m) => `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 
@@ -28,6 +29,21 @@ function relRecorrencia(a) {
 
 async function desenharRelogios(caixa) {
   relCaixa = caixa;
+  if (!caixa.childNodes.length) caixa.appendChild(el('div', 'vazio', 'Carregando…'));
+  let timers = [];
+  let alarmes = [];
+  let erro = null;
+  try {
+    [timers, alarmes] = await Promise.all([
+      buscar('timers', `select=*&deleted_at=is.null&encerrado_em=is.null&termina_em=gt.${new Date().toISOString()}&order=termina_em.asc`),
+      buscar('alarms', 'select=*&deleted_at=is.null&order=hora.asc,minuto.asc'),
+    ]);
+  } catch (e) { erro = e; }
+  dados.alarmes = alarmes;
+  if (mAba === 'relogios') montarRelogios(caixa, timers, alarmes, erro);
+}
+
+function montarRelogios(caixa, timers, alarmes, erro) {
   if (relTique) { clearInterval(relTique); relTique = null; }
   caixa.innerHTML = '';
   const parar = el('button', 'parar-toque', 'Parar o toque no tablet');
@@ -36,18 +52,7 @@ async function desenharRelogios(caixa) {
   const aviso = el('div', 'sub');
   aviso.textContent = 'Tudo aqui toca no tablet. O tablet confere o que mudou a cada 20 segundos (e a cada 3 enquanto toca).';
   caixa.appendChild(aviso);
-
-  let timers = [];
-  let alarmes = [];
-  try {
-    [timers, alarmes] = await Promise.all([
-      buscar('timers', `select=*&deleted_at=is.null&encerrado_em=is.null&termina_em=gt.${new Date().toISOString()}&order=termina_em.asc`),
-      buscar('alarms', 'select=*&deleted_at=is.null&order=hora.asc,minuto.asc'),
-    ]);
-  } catch (e) {
-    caixa.appendChild(el('div', 'vazio', `Não deu para carregar: ${e.message}`));
-    return;
-  }
+  if (erro) { caixa.appendChild(el('div', 'vazio', `Não deu para carregar: ${erro.message}`)); return; }
 
   // ---- timers
   caixa.appendChild(el('h3', 'sec', 'Timers'));
@@ -56,12 +61,15 @@ async function desenharRelogios(caixa) {
   const nome = document.createElement('input');
   nome.type = 'text';
   nome.placeholder = 'Nome (opcional), ex.: religar a bomba';
+  nome.value = relNome;
+  nome.oninput = () => { relNome = nome.value; };
   ct.appendChild(nome);
   const pre = el('div', 'chips');
   const iniciar = async (min) => {
     ocupado(true);
     try {
       await inserir('timers', { label: nome.value.trim(), termina_em: new Date(Date.now() + min * 60000).toISOString(), iphone: true });
+      relNome = '';
       toast(`Timer de ${min} min no tablet.`);
       await desenharRelogios(caixa);
     } catch (e) { toast(e.message, true); } finally { ocupado(false); }
@@ -82,6 +90,7 @@ async function desenharRelogios(caixa) {
   const conta = [];
   timers.forEach((t) => {
     const it = el('div', 'item');
+    it.dataset.k = t.id;
     const corpo = el('div', 'corpo');
     corpo.appendChild(el('div', 'titulo', t.label || 'Timer'));
     const sub = el('div', 'sub', '');
@@ -119,14 +128,20 @@ async function desenharRelogios(caixa) {
   if (!alarmes.length) la.appendChild(el('div', 'vazio', 'Nenhum alarme.'));
   alarmes.forEach((a) => {
     const it = el('div', 'item');
+    it.dataset.k = a.id;
     it.appendChild(el('div', 'hora', hm(a.hora, a.minuto)));
     const corpo = el('div', 'corpo');
     corpo.appendChild(el('div', `titulo${a.ativo ? '' : ' feito'}`, a.titulo || 'Alarme'));
     corpo.appendChild(el('div', 'sub', `${relRecorrencia(a)}${a.alto ? '' : ' · som normal'}${a.avisar_iphone ? ' · avisa no iPhone' : ''}${a.ativo ? '' : ' · desligado'}`));
     corpo.onclick = () => folhaAlarme(a);
     it.appendChild(corpo);
-    const liga = el('button', 'mini', a.ativo ? 'Desligar' : 'Ligar');
-    liga.onclick = async () => {
+    const liga = document.createElement('input');
+    liga.type = 'checkbox';
+    liga.className = 'chave';
+    liga.setAttribute('role', 'switch');
+    liga.setAttribute('aria-label', `${a.titulo || 'Alarme'} das ${hm(a.hora, a.minuto)} ligado`);
+    liga.checked = a.ativo;
+    liga.onchange = async () => {
       ocupado(true);
       try {
         const campos = { ativo: !a.ativo };
@@ -134,7 +149,8 @@ async function desenharRelogios(caixa) {
         if (!a.ativo && a.recorrencia === 'unica') campos.dia_unico = new Date().toISOString();
         await atualizar('alarms', a.id, campos);
         await desenharRelogios(caixa);
-      } catch (e) { toast(e.message, true); } finally { ocupado(false); }
+        toast(`Alarme das ${hm(a.hora, a.minuto)} ${a.ativo ? 'desligado' : 'ligado'}.`);
+      } catch (e) { liga.checked = a.ativo; toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
     };
     it.appendChild(liga);
     la.appendChild(it);
@@ -210,14 +226,7 @@ function folhaAlarme(a) {
     };
     c.appendChild(salvar);
     if (a) {
-      const apaga = el('button', null, 'Apagar');
-      apaga.onclick = async () => {
-        if (!confirm('Apagar este alarme?')) return;
-        ocupado(true);
-        try { await apagar('alarms', a.id); fecharFolha(); if (relCaixa) await desenharRelogios(relCaixa); }
-        catch (e) { toast(e.message, true); } finally { ocupado(false); }
-      };
-      c.appendChild(apaga);
+      botaoSegurar(c, 'Apagar alarme', null, async () => { if (await gravar(() => apagar('alarms', a.id), 'Alarme apagado.')) fecharFolha(); });
     }
   });
 }
