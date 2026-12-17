@@ -129,6 +129,7 @@ function desenharAgenda(caixa) {
     const quando = d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });
     c.appendChild(el('div', 'sub', `${quando} · ${hhmm(o.due)}`));
     i.appendChild(c);
+    if (!o.log || !['feito', 'pulado'].includes(o.log.status)) i.appendChild(acoesAdiar(o));
     prox.appendChild(i);
   });
   caixa.appendChild(prox);
@@ -186,6 +187,15 @@ function folhaAtividade(dia, depois) {
 }
 
 /** Linha de uma ocorrencia do dia: tocar abre a rotina para mexer. */
+/** Adiar (e pular, la dentro) numa atividade em aberto do calendario, como na lista de hoje. */
+function acoesAdiar(o) {
+  const acoes = el('div', 'acoes-rotina');
+  const ad = el('button', 'mini ghost', 'Adiar');
+  ad.onclick = (e) => { e.stopPropagation(); folhaAdiar(o); };
+  acoes.appendChild(ad);
+  return acoes;
+}
+
 function linhaDoDia(o) {
   const st = o.log ? o.log.status : 'pendente';
   const resolvido = st === 'feito' || st === 'pulado';
@@ -200,6 +210,7 @@ function linhaDoDia(o) {
   if (o.rotina.instrucao) partes.push(o.rotina.instrucao);
   c.appendChild(el('div', 'sub', partes.join(' · ')));
   i.appendChild(c);
+  if (!resolvido) i.appendChild(acoesAdiar(o));
   i.appendChild(el('span', 'medicao-seta', '›'));
   i.onclick = () => folhaRotina(o.rotina);
   return i;

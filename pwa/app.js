@@ -603,11 +603,11 @@ function desenharHoje() {
 
     // Dia passado tambem tem botao: o caso comum e ter feito e esquecido de marcar. No futuro
     // nao, porque marcar como feito algo que ainda nao aconteceu e inventar registro.
-    if (!resolvido && !futuro) {
+    if (!resolvido) {
       const acoes = el('div', 'acoes-rotina');
       const b = el('button', 'mini', passado ? 'Fiz' : 'Feito');
       b.onclick = () => marcar(o, 'feito', passado);
-      acoes.appendChild(b);
+      if (!futuro) acoes.appendChild(b);
       // adiar para qualquer dia e hora (e pular, la dentro): quem nao vai fazer agora joga para
       // quando der, em vez de deixar atrasada
       const ad = el('button', 'mini ghost', 'Adiar');
@@ -745,10 +745,35 @@ async function fecharTestesFeitos() {
   const abertas = ocorrenciasDeHoje(dados.rotinas, dados.logs, Date.now())
     .filter((o) => o.rotina.tipo === 'teste' && (!o.log || o.log.status === 'adiado') && pedidosPeloTeste(o.rotina.titulo).every((p) => medidos.has(p)));
   for (const o of abertas) {
-    await inserir('routine_logs', { routine_id: o.rotina.id, previsto_para: new Date(o.due).toISOString(), status: 'feito', feito_em: new Date().toISOString() });
+    await registrarRotina(o, 'feito', new Date().toISOString());
   }
   if (abertas.length) await recarregar();
   return abertas.length;
+}
+
+/**
+ * Rotina por intervalo depois de feita (conta de hoje) ou pulada (da data prevista, ate passar de
+ * hoje): a nova data. Mesma regra do tablet (domain/Routines.kt, nextAnchor). Fora do intervalo, ou
+ * junto com a TPA (o banco calcula, migration 19), devolve null e nada muda.
+ */
+function proximaAncora(r, feito, agora = Date.now()) {
+  const passo = r.junto_da_tpa ? 0 : r.recorrencia === 'a_cada_n_dias' ? (r.intervalo_n || 1) : r.recorrencia === 'a_cada_n_semanas' ? 7 * (r.intervalo_n || 1) : 0;
+  if (!passo) return null;
+  const hoje = diaDe(agora);
+  const d = feito ? new Date(hoje) : diaDe(r.proxima_em ? new Date(r.proxima_em).getTime() : agora);
+  do d.setDate(d.getDate() + passo); while (d <= hoje);
+  const [h, m] = (r.horario || '20:00').split(':').map(Number);
+  d.setHours(h || 0, m || 0, 0, 0);
+  return d.toISOString();
+}
+
+/** Grava o registro e avanca a data da rotina por intervalo. Se so a data falhar, diz isso. */
+async function registrarRotina(o, status, feitoEm) {
+  await inserir('routine_logs', { routine_id: o.rotina.id, previsto_para: new Date(o.due).toISOString(), status, feito_em: feitoEm });
+  const prox = proximaAncora(o.rotina, status === 'feito');
+  if (!prox) return;
+  try { await atualizar('routines', o.rotina.id, { proxima_em: prox }); }
+  catch (e) { throw Object.assign(new Error(`Registro salvo, mas a próxima data de "${o.rotina.titulo}" não (${e.message}). Abra a rotina e ajuste a data.`), { parcial: true }); }
 }
 
 async function marcar(o, status, retroativo = false) {
@@ -758,12 +783,7 @@ async function marcar(o, status, retroativo = false) {
   const quando = retroativo ? new Date(o.due).toISOString() : new Date().toISOString();
   ocupado(true);
   try {
-    await inserir('routine_logs', {
-      routine_id: o.rotina.id,
-      previsto_para: new Date(o.due).toISOString(),
-      status,
-      feito_em: quando,
-    });
+    await registrarRotina(o, status, quando);
     // dosagem marcada como feita tambem lanca a dose, como no tablet
     const prod = dados.produtos.find((p) => p.id === o.rotina.product_id);
     if (status === 'feito' && o.rotina.tipo === 'dosagem' && prod) {
@@ -780,7 +800,8 @@ async function marcar(o, status, retroativo = false) {
     await recarregar();
     toast('Marcado.');
   } catch (e) {
-    toast(`Não salvou: ${e.message}`, true);
+    if (e.parcial) await recarregar().catch(() => {});
+    toast(e.parcial ? e.message : `Não salvou: ${e.message}`, true);
   } finally {
     ocupado(false);
   }
@@ -948,7 +969,24 @@ function ligar() {
   window.addEventListener('resize', moverPilula);
   window.addEventListener('orientationchange', () => setTimeout(moverPilula, 120));
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Versao nova: o iPhone deixa o app da Tela de Inicio dias na memoria sem recarregar. Ao abrir e
+  // ao voltar do segundo plano procura sw.js novo; quando ele assume, recarrega, mas nunca com algo
+  // digitado (folha aberta ou campo preenchido no Registrar): espera a proxima volta ou ficar livre.
+  if ('serviceWorker' in navigator) {
+    const tinha = !!navigator.serviceWorker.controller;
+    let pendente = false;
+    const digitando = () => !$('#folha').classList.contains('hidden')
+      || [...document.querySelectorAll('#aba-registrar input[type=number], #aba-registrar input[type=text], #aba-registrar textarea')].some((i) => i.value);
+    const recarregarSePuder = () => { if (pendente && !digitando()) location.reload(); };
+    navigator.serviceWorker.register('sw.js').then((r) => r.update()).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (tinha) { pendente = true; recarregarSePuder(); } });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      recarregarSePuder();
+      navigator.serviceWorker.getRegistration().then((r) => r && r.update()).catch(() => {});
+    });
+    setInterval(recarregarSePuder, 30000);
+  }
   iniciar();
 }
 

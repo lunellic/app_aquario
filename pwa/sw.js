@@ -3,7 +3,7 @@
  * Os dados nunca entram no cache: parametro e rotina desatualizados sao pior que tela vazia, e o
  * PWA serve justamente para ver como esta agora. Sem rede ele abre e avisa que nao carregou.
  */
-const CACHE = 'luluco-casca-v32';
+const CACHE = 'luluco-casca-v33';
 const CASCA = ['./', './index.html', './style.css', './ui.js', './app.js', './graficos.js', './agenda.js', './financas.js', './relatorios.js', './aquario.js', './avisos.js', './relogios.js', './rotinas.js', './testkits.js', './registrar.js', './saude.js', './calc.js', './ajustes.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png'];
 
 self.addEventListener('install', (e) => {
@@ -24,8 +24,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   // so a casca, e so do proprio dominio: chamada ao Supabase passa direto
   if (url.origin !== self.location.origin) return;
+  // no-cache: confere com o servidor antes de usar o cache HTTP do navegador, senao um app.js
+  // velho ainda passa por novo depois de publicar
   e.respondWith(
-    fetch(req)
+    fetch(req.url, { cache: 'no-cache' })
       .then((r) => {
         if (r && r.ok) caches.open(CACHE).then((c) => c.put(req, r.clone()));
         return r;

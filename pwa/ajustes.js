@@ -96,6 +96,11 @@ function desenharAjustes(caixa) {
     mostrarApp(false);
   };
   caixa.appendChild(sair);
+  // a versao e a do cache do sw.js (luluco-casca-vNN), a mesma que sobe a cada publicacao
+  const ver = el('div', 'sub', 'Versão do app: ...');
+  ver.id = 'versao-app';
+  caixa.appendChild(ver);
+  if (window.caches) caches.keys().then((ks) => { const v = ks.filter((k) => k.startsWith('luluco-casca-')).map((k) => k.slice(13)).sort().pop(); ver.textContent = `Versão do app: ${v || 'sem cache (abra de novo com internet)'}`; }).catch(() => {});
 }
 
 function folhaTanque() {

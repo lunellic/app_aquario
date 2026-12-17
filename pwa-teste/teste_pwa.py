@@ -80,8 +80,12 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: erros.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: erros.append('console: ' + m.text) if m.type == 'error' else None)
     pg.on('dialog', lambda d: d.accept())
+    falhar = []  # 'PATCH routines': a proxima gravacao assim devolve erro 500
     def rota(route):
         r = route.request
+        if falhar and r.method == falhar[0].split()[0] and f'/rest/v1/{falhar[0].split()[1]}' in r.url:
+            falhar.pop(0)
+            return route.fulfill(status=500, content_type='application/json', body=json.dumps({'message': 'erro de teste'}))
         if '/auth/v1/token' in r.url:
             return route.fulfill(status=200, content_type='application/json', body=json.dumps({'access_token': 'a', 'refresh_token': 'r', 'expires_in': 3600}))
         st, corpo = db.tratar(r.method, r.url, r.post_data)
@@ -343,6 +347,64 @@ with sync_playwright() as p:
     pg.click('#folha-conteudo button:has-text("Histórico desta rotina")'); W(600)
     t = pg.inner_text('#folha-conteudo')
     ok('0 feitas, 0 puladas em 1 registro' in t and 'adiada' in t.lower(), 'historico deveria mostrar adiada, nao pulada: ' + t[:120]); fechar()
+
+    sec('Rotina por intervalo: feito e pulado avancam a data')
+    def dia_local(n, h, m=0): return ((HOJE_LOCAL - dt.timedelta(hours=6)) + dt.timedelta(days=n)).strftime('%Y-%m-%d') + f' {h:02d}:{m:02d}'
+    hoje9 = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).replace(hour=9, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z')
+    db.semear('routines', [
+        {'id': 'r-3d', 'titulo': 'Trocar a meia filtrante', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_dias', 'intervalo_n': 3, 'proxima_em': hoje9, 'horario': '20:00:00', 'com_horario': False, 'ativa': True},
+        {'id': 'r-2s', 'titulo': 'Limpar a bomba', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_semanas', 'intervalo_n': 2, 'proxima_em': hoje9, 'horario': '18:00:00', 'com_horario': False, 'ativa': True},
+        {'id': 'r-3s', 'titulo': 'Trocar o skimmer de copo', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_semanas', 'intervalo_n': 2, 'proxima_em': hoje9, 'horario': '18:00:00', 'com_horario': False, 'ativa': True},
+        {'id': 'r-jt', 'titulo': 'Carvão junto da TPA', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_semanas', 'intervalo_n': 3, 'junto_da_tpa': True, 'proxima_em': hoje9, 'horario': '19:00:00', 'com_horario': False, 'ativa': True}])
+    aba('painel'); pg.evaluate('recarregar()'); W(900)
+    def rot(i): return [r for r in db.t['routines'] if r['id'] == i][0]
+    # cobra de novo depois do intervalo: o dia vira "hoje" com o relogio N dias para frente
+    JS_COBRA = "([rid, n]) => { const a = Date.now() + n * DIA_MS; const d = diaDaAgenda(a); const o = ocorrenciasDoDia(dados.rotinas, dados.logs, d, a).find((x) => x.rotina.id === rid); return o ? (o.log ? o.log.status : 'aberta') : null; }"
+    def cobra_em(rid, n): return pg.evaluate(JS_COBRA, [rid, n])
+    linha_hoje('Trocar a meia filtrante').locator('button:has-text("Feito")').click(); W(900)
+    ok(local(rot('r-3d')['proxima_em']) == dia_local(3, 20), 'feito a cada 3 dias deveria ir para daqui a 3 dias: %r' % rot('r-3d')['proxima_em'])
+    ok([l['status'] for l in db.vivos('routine_logs') if l['routine_id'] == 'r-3d'] == ['feito'], 'feito a cada 3 dias sem o registro')
+    ok(cobra_em('r-3d', 1) is None and cobra_em('r-3d', 2) is None and cobra_em('r-3d', 3) == 'aberta', 'a cada 3 dias deveria voltar a cobrar so 3 dias depois: %r' % [cobra_em('r-3d', n) for n in (1, 2, 3)])
+    linha_hoje('Limpar a bomba').locator('button:has-text("Adiar")').click(); W()
+    pg.click('#folha-conteudo button:has-text("Pular esta vez")'); W(900)
+    ok(local(rot('r-2s')['proxima_em']) == dia_local(14, 18), 'pulado a cada 2 semanas deveria ir para daqui a 14 dias: %r' % rot('r-2s')['proxima_em'])
+    ok(cobra_em('r-2s', 13) is None and cobra_em('r-2s', 14) == 'aberta', 'a cada 2 semanas pulada deveria voltar a cobrar em 14 dias')
+    # junto com a TPA: a data e do banco, o celular so grava o registro
+    antes = rot('r-jt')['proxima_em']
+    linha_hoje('Carvão junto da TPA').locator('button:has-text("Feito")').click(); W(900)
+    ok(rot('r-jt')['proxima_em'] == antes and [l['status'] for l in db.vivos('routine_logs') if l['routine_id'] == 'r-jt'] == ['feito'], 'rotina junto com a TPA nao pode ter a data mexida pelo celular: %r' % rot('r-jt')['proxima_em'])
+    # registro salvo e data nao: avisa, sem dizer que deu certo
+    falhar.append('PATCH routines')
+    linha_hoje('Trocar o skimmer de copo').locator('button:has-text("Feito")').click(); W(900)
+    tx = toast()
+    erros[:] = [e for e in erros if 'status of 500' not in e]  # o 500 foi de proposito
+    ok('Registro salvo, mas a próxima data' in tx and 'Marcado' not in tx and 'Não salvou' not in tx, 'falha so na data deveria avisar isso: ' + tx)
+    ok([l['status'] for l in db.vivos('routine_logs') if l['routine_id'] == 'r-3s'] == ['feito'] and rot('r-3s')['proxima_em'] == hoje9, 'falha so na data: registro deveria ficar e a data nao')
+
+    sec('Adiar no calendario, nos proximos dias e em dia futuro')
+    aba('painel'); pg.click('#dia-prox'); W(300)
+    fut = pg.locator('#hoje .item').filter(has=pg.locator('button:has-text("Adiar")'))
+    ok(fut.count() >= 1 and pg.locator('#hoje button:has-text("Feito")').count() == 0, 'dia futuro deveria ter Adiar e nao Feito')
+    pg.click('#dia-ant'); W(300)
+    mais('Agenda')
+    prox = pg.locator('#mais .item').filter(has=pg.locator('button:has-text("Adiar")'))
+    ok(prox.count() >= 1, 'proximos 14 dias sem Adiar')
+    nome = prox.last.locator('.titulo').inner_text()
+    prox.last.locator('button:has-text("Adiar")').click(); W()
+    ok(('Adiar: ' + nome) in pg.inner_text('#folha-titulo'), 'Adiar dos proximos dias nao abriu a folha certa')
+    fechar()
+    aba('painel')
+    pg.locator('#cal-painel .mes-dia.hoje + .mes-dia').first.click(); W()  # amanha: hoje ja foi todo resolvido acima
+    ok(pg.locator('#folha .item button:has-text("Adiar")').count() >= 1, 'dia aberto pelo calendario sem Adiar: ' + pg.inner_text('#folha-conteudo')[:200])
+    pg.locator('#folha .item button:has-text("Adiar")').first.click(); W()
+    ok(pg.inner_text('#folha-titulo').startswith('Adiar: '), 'Adiar do calendario nao abriu a folha de adiar')
+    fechar()
+
+    sec('Versao do app em Ajustes')
+    mais('Ajustes'); W(1200)
+    vtxt = pg.inner_text('#versao-app')
+    sw_ver = re.search(r"luluco-casca-(v\d+)", open('sw.js').read()).group(1)
+    ok(vtxt == 'Versão do app: ' + sw_ver, 'versao em Ajustes deveria ser %s: %s' % (sw_ver, vtxt))
 
     sec('Registrar: animal com valor pago')
     aba('registrar'); pg.click('#r-abas .seg-item:has-text("Animal")'); W(300)

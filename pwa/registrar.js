@@ -99,7 +99,8 @@ async function gravar(fn, msg) {
     toast(msg);
     return true;
   } catch (e) {
-    toast(`Não salvou: ${e.message}`, true);
+    if (e.parcial) await recarregar().catch(() => {});
+    toast(e.parcial ? e.message : `Não salvou: ${e.message}`, true);
     return false;
   } finally {
     ocupado(false);
@@ -258,7 +259,7 @@ function formTpa(c, t, aoSalvar) {
       if (diaDaAgenda(new Date(em).getTime()).getTime() !== diaDaAgenda(Date.now()).getTime()) return;
       const aberta = ocorrenciasDeHoje(dados.rotinas, dados.logs, Date.now())
         .find((o) => o.rotina.tipo === 'tpa' && !/baiac/i.test(o.rotina.titulo || '') && (!o.log || o.log.status === 'adiado'));
-      if (aberta) await inserir('routine_logs', { routine_id: aberta.rotina.id, previsto_para: new Date(aberta.due).toISOString(), status: 'feito', feito_em: em });
+      if (aberta) await registrarRotina(aberta, 'feito', em);
     }, t ? 'TPA corrigida.' : 'TPA salva.');
     if (ok) aoSalvar();
   };
