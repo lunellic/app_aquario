@@ -321,7 +321,8 @@ function cartaoAlimentacao(caixa) {
   tx.appendChild(el('div', 'titulo', 'Alimentação'));
   const hoje = diaDe(Date.now()).getTime();
   const deHoje = alimentacoes().filter((a) => diaDe(a.em).getTime() === hoje).reverse();
-  tx.appendChild(el('div', 'alim-hoje', deHoje.length
+  // ja alimentou: a linha fica verde, para bater o olho e saber (cinza nao dizia nada)
+  tx.appendChild(el('div', deHoje.length ? 'alim-hoje feita' : 'alim-hoje', deHoje.length
     ? `Hoje: ${deHoje.map((a) => `${hhmm(a.em)} ${a.racao}${a.qtd !== 'padrao' ? ` (${a.qtd})` : ''}`).join(' · ')}`
     : 'Ainda não alimentou hoje.'));
   topo.appendChild(tx);

@@ -63,7 +63,8 @@ fun FeedingBlock(vm: MainViewModel) {
                 Text("Alimentação", fontWeight = FontWeight.SemiBold, color = Luluco.Cream, fontSize = 16.sp)
                 val resumo = if (hoje.isEmpty()) "Ainda não alimentou hoje."
                 else "Hoje: " + hoje.joinToString(" · ") { e -> fmtTime(e.ocorridoEm) + " " + (ALIM_RE.find(e.texto)?.let { m -> m.groupValues[1] + if (m.groupValues[2].isNotEmpty()) " (${m.groupValues[2]})" else "" } ?: e.texto) }
-                Text(resumo, color = Luluco.TextSoft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // ja alimentou: verde, para bater o olho e saber
+                Text(resumo, color = if (hoje.isEmpty()) Luluco.TextSoft else lift(Luluco.Ok), fontSize = 13.sp, fontWeight = if (hoje.isEmpty()) FontWeight.Normal else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // errou o toque: desfaz a ultima, se foi agora ha pouco
             val ultima = hoje.lastOrNull()
