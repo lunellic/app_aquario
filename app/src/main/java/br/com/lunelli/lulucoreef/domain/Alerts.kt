@@ -84,7 +84,8 @@ fun lateRoutineAlerts(today: List<Occurrence>, now: Long): List<Alert> =
         // com o arrasto das pendencias o atraso passa a contar dias; "atrasada ha 103 h" nao se le
         val atraso = now - it.lateAt
         val quanto = if (atraso >= 2 * DAY_MS) "${atraso / DAY_MS} dias" else "${atraso / HOUR_MS} h"
-        Alert(Status.ATENCAO, "routine_${it.routine.id}", "Rotina \"${it.routine.titulo}\" atrasada há $quanto.", "Marque como feita, adie ou pule no Painel.")
+        // tom neutro (pedido do Lucas): "pendente desde", e nao "atrasada", que soava como cobranca
+        Alert(Status.ATENCAO, "routine_${it.routine.id}", "${it.routine.titulo}: pendente há $quanto.", "Marque como feita, adie ou pule no Painel.")
     }
 
 /** Caso de saude aberto ha mais de 7 dias sem nova entrada. */
