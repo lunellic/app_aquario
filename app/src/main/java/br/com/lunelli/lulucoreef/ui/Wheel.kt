@@ -41,12 +41,11 @@ fun wheelValues(p: String): List<Double> {
 
 /** Roleta vertical (como a do iPhone): gira, encaixa no valor do meio. Sem teclado. */
 @Composable
-fun WheelPicker(items: List<String>, index: Int, onIndex: (Int) -> Unit, modifier: Modifier = Modifier, active: Boolean = true, onTouch: () -> Unit = {}, linhas: Int = 3) {
+fun WheelPicker(items: List<String>, index: Int, onIndex: (Int) -> Unit, modifier: Modifier = Modifier, active: Boolean = true, onTouch: () -> Unit = {}, linhas: Int = 3, itemH: androidx.compose.ui.unit.Dp = 40.dp, fonte: Float = 22f) {
     // Linhas visiveis, sempre impar para haver uma do meio. Cada respiro em cima e embaixo e um
     // item do mesmo tamanho dos numeros, e nao um espaco so: assim o item do topo da lista
     // continua sendo, exatamente, o numero que esta na faixa do meio, e a conta do centro nao muda.
     val respiro = (linhas.coerceAtLeast(3) - 1) / 2
-    val itemH = 40.dp
     val itemHpx = with(androidx.compose.ui.platform.LocalDensity.current) { itemH.toPx() }
     val state = rememberLazyListState(initialFirstVisibleItemIndex = index.coerceIn(0, items.lastIndex))
     val fling = rememberSnapFlingBehavior(lazyListState = state)
@@ -98,7 +97,7 @@ fun WheelPicker(items: List<String>, index: Int, onIndex: (Int) -> Unit, modifie
             items(items.size) { i ->
                 val dist = abs(i - centro)
                 Box(Modifier.height(itemH).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(items[i], fontSize = if (dist == 0) 22.sp else 16.sp, fontWeight = if (dist == 0) FontWeight.SemiBold else FontWeight.Normal,
+                    Text(items[i], fontSize = if (dist == 0) fonte.sp else (fonte * 0.73f).sp, fontWeight = if (dist == 0) FontWeight.SemiBold else FontWeight.Normal,
                         color = when { dist == 0 && active -> Luluco.Cream; dist == 0 -> Luluco.TextSoft; else -> Luluco.TextFaint },
                         // nunca quebra linha: "Vitalis flocos" em duas linhas saia cortado pela faixa
                         maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

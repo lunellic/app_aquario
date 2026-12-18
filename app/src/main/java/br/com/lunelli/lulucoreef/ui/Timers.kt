@@ -66,7 +66,10 @@ fun TimerBlock(nav: Nav, compact: Boolean = true) {
                 Eyebrow("Timer")
                 Spacer(Modifier.weight(1f))
                 // todo timer avisa no iPhone tambem: ele sai de perto do aquario e nao ouve o tablet
-                Text("toca no iPhone também", color = Luluco.TextSoft, fontSize = 13.sp)
+                if (!compact) Text("toca no iPhone também", color = Luluco.TextSoft, fontSize = 13.sp)
+                // v1.0.1: no Painel os alarmes viram um link no topo do bloco, e nao mais uma faixa inteira
+                else Text("Alarmes ›", color = Luluco.PoolText, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { nav.top(Screen.Timers) }.padding(horizontal = 10.dp, vertical = 8.dp).testTag("bloco_alarmes"))
             }
             // Tres tempos no Painel, cinco na tela propria. Com seis botoes na coluna estreita do
             // Painel cada um ficava com uns 50 px e o rotulo quebrava no meio: "5 mi", "1 0",
@@ -78,7 +81,7 @@ fun TimerBlock(nav: Nav, compact: Boolean = true) {
                 }
                 BigButton("Definir", Modifier.weight(1f), color = Luluco.Solid, contentPadding = PaddingValues(horizontal = 4.dp)) { definir = true }
             }
-            if (timers.isEmpty()) Muted("Toque num tempo para começar. O alarme toca no fim, mesmo com a tela apagada.")
+            if (timers.isEmpty()) { if (!compact) Muted("Toque num tempo para começar. O alarme toca no fim, mesmo com a tela apagada.") }
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 timers.sortedBy { it.endAt }.forEach { t ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -92,16 +95,6 @@ fun TimerBlock(nav: Nav, compact: Boolean = true) {
             }
             // alarmes num bloco proprio dentro do mesmo cartao: antes era so a palavra "Alarme" no
             // canto e ele quase nao achava
-            if (compact) Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Luluco.Solid)
-                    .clickable { nav.top(Screen.Timers) }.padding(horizontal = 14.dp, vertical = 12.dp).testTag("bloco_alarmes"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconeRedondo(Icons.Outlined.Notifications, Luluco.AreaTpa)
-                Spacer(Modifier.width(10.dp))
-                Text("Alarmes", color = Luluco.Cream, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Text("criar ou editar ›", color = Luluco.TextSoft, fontSize = 13.sp)
-            }
         }
     }
 }

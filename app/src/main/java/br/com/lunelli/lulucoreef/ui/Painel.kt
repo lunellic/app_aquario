@@ -117,7 +117,7 @@ fun PainelScreen(vm: MainViewModel, nav: Nav) {
     val reliableTests = remember(tests) { tests.reliable() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = maxWidth > 640.dp
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Header(Modifier.cascade(0), tank?.nome ?: "Luluco Reef", tank?.fotoVitrinePath, now, health, healthVar, volume, livestock.filter { it.status == "ativo" }.sumOf { it.quantidade }) { showScore = true }
 
             AvisoDeQueda()
@@ -138,7 +138,7 @@ fun PainelScreen(vm: MainViewModel, nav: Nav) {
                             color = Luluco.PoolText, style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable { dayOffset = -1 }.padding(vertical = 4.dp))
                     }
-                    if (dayList.isEmpty()) Panel(Modifier.fillMaxWidth()) { Muted(if (dayOffset == 0) "Nada para hoje." else "Nenhuma rotina neste dia.") }
+                    if (dayList.isEmpty()) Panel(Modifier.fillMaxWidth(), padding = 14.dp) { Muted(if (dayOffset == 0) "Nada para hoje." else "Nenhuma rotina neste dia.") }
                     else Panel(Modifier.fillMaxWidth(), padding = 0.dp) {
                         // o que falta em cima; o que ja foi feito desce para o fim
                         dayList.sortedBy { if (it.open) 0 else 1 }.forEachIndexed { i, o ->
@@ -182,11 +182,11 @@ fun PainelScreen(vm: MainViewModel, nav: Nav) {
                 }
             }
             if (wide) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     // v1.0.1: a coluna do Hoje nao encolhe mais. Com alimentacao e timer ela nunca fica
                     // vazia, e estreita ela cortava os botoes do timer ("..") e a roleta da racao.
                     hoje(Modifier.weight(1f).cascade(1))
-                    metricas(Modifier.weight(1f).cascade(2))
+                    metricas(Modifier.weight(1.15f).cascade(2))
                 }
             } else {
                 hoje(Modifier.fillMaxWidth().cascade(1))
@@ -229,17 +229,17 @@ private fun Header(modifier: Modifier, nome: String, foto: String?, now: Long, h
     val hora = zdt.format(DateTimeFormatter.ofPattern("HH:mm"))
     val shape = RoundedCornerShape(20.dp)
     val ring = scoreColor(health.score, health.critico)
-    Box(modifier.fillMaxWidth().height(112.dp).clip(shape).background(Luluco.Card).border(1.dp, Luluco.CardBorder, shape)) {
+    Box(modifier.fillMaxWidth().height(92.dp).clip(shape).background(Luluco.Card).border(1.dp, Luluco.CardBorder, shape)) {
         if (foto != null) {
             Photo(foto, Modifier.fillMaxSize(), maxPx = 1024)
             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Luluco.Card, Luluco.Card.copy(alpha = 0.92f), Luluco.Card.copy(alpha = 0.55f)))))
         }
         // brilho bem discreto da cor da nota atras do anel
         Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(ring.copy(alpha = 0.08f), androidx.compose.ui.graphics.Color.Transparent), center = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f), radius = 520f)))
-        Row(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             MenuButton()
             Spacer(Modifier.width(16.dp))
-            Text(hora, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 46.sp, letterSpacing = (-1.6).sp, color = Luluco.Cream, maxLines = 1)
+            Text(hora, fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 42.sp, letterSpacing = (-1.6).sp, color = Luluco.Cream, maxLines = 1)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(date, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = Luluco.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -249,7 +249,7 @@ private fun Header(modifier: Modifier, nome: String, foto: String?, now: Long, h
                 // quanto a nota andou na semana, ao lado do anel (aqui a cor tem sinal: subir e bom)
                 if (variacao != null) DeltaBadge("${kotlin.math.abs(variacao)} em 7 dias", variacao.coerceIn(-1, 1), comSinal = true)
                 Box(Modifier.clip(CircleShape).clickable(onClick = onScore).padding(4.dp)) {
-                    HealthRing(health.score, 74.dp, stroke = 6.dp, critico = health.critico)
+                    HealthRing(health.score, 64.dp, stroke = 5.dp, critico = health.critico)
                 }
             }
         }
@@ -321,56 +321,63 @@ private fun TodayItem(vm: MainViewModel, nav: Nav, o: Occurrence, product: Produ
     var adiando by remember { mutableStateOf(false) }
     if (editar) DoneDialog(vm, o) { editar = false }
     if (adiando) AdiarDialog(vm, o, now) { adiando = false }
-    Column(Modifier.fillMaxWidth().then(if (!o.open) Modifier.clickable { editar = true } else Modifier).padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (o.semHorario) "" else fmtTime(o.dueAt), fontSize = 17.sp, fontWeight = FontWeight.Medium, color = if (due) Luluco.PoolText else if (o.open) Luluco.Cream else Luluco.TextFaint, modifier = Modifier.width(62.dp))
-            Column(Modifier.weight(1f)) {
-                Text(o.routine.titulo, fontWeight = FontWeight.Medium, color = if (o.open) Luluco.Cream else Luluco.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (detail.isNotEmpty()) Muted(detail, maxLines = 2)
-                if (o.dueAt.toLocalDate(vm.zone) != day) Muted("vencida em ${fmtDay(o.dueAt)}")
-            }
-            // acabou de ser marcado: o certo se desenha ao lado do estado
-            val novo = remember(o.log?.id, o.state) { o.state == OccState.FEITO && (o.log?.feitoEm ?: 0L) > System.currentTimeMillis() - 3_000 }
-            if (novo) {
-                CertoDesenhado(28.dp, Luluco.ZoneIdeal)
-                Spacer(Modifier.width(10.dp))
-            }
-            when (o.state) {
-                // mostra a hora real em que foi marcado (com a data, se foi em outro dia)
-                OccState.FEITO -> Badge(o.log?.feitoEm?.let { f -> "feito " + (if (f.toLocalDate(vm.zone) != o.dueAt.toLocalDate(vm.zone)) fmtDateTime(f) else fmtTime(f)) } ?: "feito", Luluco.ZoneIdeal)
-                OccState.PULADO -> Badge(if (o.log?.foiAdiada() == true) o.log.observacao!!.replaceFirst(ADIADA_PARA, "adiada p/") else "pulado", if (o.log?.foiAdiada() == true) Luluco.Pool else Luluco.Neutral)
-                // pendente avisa desde quando, em tom neutro (o laranja de "atrasada" soava como cobranca)
-                OccState.ADIADO -> if (!due) Badge("adiado até ${fmtTime(o.effectiveDueAt)}", Luluco.Pool) else Badge("desde ${fmtTime(o.effectiveDueAt)}", Luluco.PoolText)
-                OccState.PENDENTE -> if (due) Badge(if (o.semHorario) "desde ontem" else "desde ${fmtTime(o.dueAt)}", Luluco.PoolText)
+    // v1.0.1: tudo numa linha so (hora, tarefa, Feito e os tres pontinhos). Antes o Feito ficava numa
+    // segunda linha da largura toda e cada tarefa ocupava o dobro da altura.
+    Row(
+        Modifier.fillMaxWidth().then(if (!o.open) Modifier.clickable { editar = true } else Modifier).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(if (o.semHorario) "" else fmtTime(o.dueAt), fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (due) Luluco.PoolText else if (o.open) Luluco.Cream else Luluco.TextFaint, modifier = Modifier.width(54.dp))
+        Column(Modifier.weight(1f)) {
+            Text(o.routine.titulo, fontWeight = FontWeight.Medium, color = if (o.open) Luluco.Cream else Luluco.TextSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOfNotNull(
+                detail.takeIf { it.isNotEmpty() },
+                if (o.dueAt.toLocalDate(vm.zone) != day) "vencida em ${fmtDay(o.dueAt)}" else null,
+            ).joinToString(" · ")
+            if (sub.isNotEmpty()) Muted(sub, maxLines = 1)
+            // pendente avisa desde quando, em tom neutro, embaixo do nome
+            if (o.open) when (o.state) {
+                OccState.ADIADO -> Text(if (!due) "adiado até ${fmtTime(o.effectiveDueAt)}" else "desde ${fmtTime(o.effectiveDueAt)}", color = Luluco.PoolText, fontSize = 13.sp)
+                OccState.PENDENTE -> if (due) Text(if (o.semHorario) "desde ontem" else "desde ${fmtTime(o.dueAt)}", color = Luluco.PoolText, fontSize = 13.sp)
+                else -> {}
             }
         }
-
+        Spacer(Modifier.width(10.dp))
+        // acabou de ser marcado: o certo se desenha ao lado do estado
+        val novo = remember(o.log?.id, o.state) { o.state == OccState.FEITO && (o.log?.feitoEm ?: 0L) > System.currentTimeMillis() - 3_000 }
+        if (novo) {
+            CertoDesenhado(26.dp, Luluco.ZoneIdeal)
+            Spacer(Modifier.width(8.dp))
+        }
+        when (o.state) {
+            // mostra a hora real em que foi marcado (com a data, se foi em outro dia)
+            OccState.FEITO -> Badge(o.log?.feitoEm?.let { f -> "feito " + (if (f.toLocalDate(vm.zone) != o.dueAt.toLocalDate(vm.zone)) fmtDateTime(f) else fmtTime(f)) } ?: "feito", Luluco.ZoneIdeal)
+            OccState.PULADO -> Badge(if (o.log?.foiAdiada() == true) o.log.observacao!!.replaceFirst(ADIADA_PARA, "adiada p/") else "pulado", if (o.log?.foiAdiada() == true) Luluco.Pool else Luluco.Neutral)
+            else -> {}
+        }
         if (o.open) {
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.padding(start = 62.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BigButton("Feito", Modifier.weight(1f), color = Luluco.Pool) {
-                    when {
-                        o.routine.tipo == "tpa" -> nav.go(Screen.TpaForm(occurrence = o))
-                        // teste sem medicoes de hoje: abre as roletas; quando todos os parametros que ela pede
-                        // forem salvos, a rotina se marca sozinha
-                        o.routine.tipo == "teste" && !vm.testsDoneToday(o.routine) ->
-                            nav.go(Screen.TestForm(todos = br.com.lunelli.lulucoreef.domain.Params.pedidosPeloTeste(o.routine.titulo).any { it in br.com.lunelli.lulucoreef.domain.Params.OPTIONAL }))
-                        else -> vm.markDoneComAviso(o)
-                    }
+            BigButton("Feito", Modifier.width(96.dp), color = Luluco.Pool, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                when {
+                    o.routine.tipo == "tpa" -> nav.go(Screen.TpaForm(occurrence = o))
+                    // teste sem medicoes de hoje: abre as roletas; quando todos os parametros que ela pede
+                    // forem salvos, a rotina se marca sozinha
+                    o.routine.tipo == "teste" && !vm.testsDoneToday(o.routine) ->
+                        nav.go(Screen.TestForm(todos = br.com.lunelli.lulucoreef.domain.Params.pedidosPeloTeste(o.routine.titulo).any { it in br.com.lunelli.lulucoreef.domain.Params.OPTIONAL }))
+                    else -> vm.markDoneComAviso(o)
                 }
-                // Adiar e Pular num botao de tres pontinhos: o Feito fica grande e a linha mostra mais
-                // tarefa do que botao. Um toque so, sem segurar (a mao esta molhada perto do aquario).
-                var menu by remember { mutableStateOf(false) }
-                Box {
-                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Luluco.Solid).border(1.dp, Luluco.CardBorder, RoundedCornerShape(14.dp))
-                        .clickable { menu = true }.testTag("mais_${o.routine.id}")
-                        .then(Modifier.semantics { contentDescription = "Adiar ou pular" }), contentAlignment = Alignment.Center) {
-                        Text("•••", fontSize = 18.sp, letterSpacing = 1.sp, color = Luluco.Cream, fontWeight = FontWeight.Bold)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(Luluco.SolidHigh)) {
-                        DropdownMenuItem(text = { Text("Adiar", fontSize = 17.sp) }, onClick = { menu = false; adiando = true }, modifier = Modifier.testTag("adiar_${o.routine.id}"))
-                        DropdownMenuItem(text = { Text("Pular esta vez", fontSize = 17.sp) }, onClick = { menu = false; vm.skipComAviso(o) })
-                    }
+            }
+            Spacer(Modifier.width(8.dp))
+            // Adiar e Pular num botao de tres pontinhos. Um toque so, sem segurar (mao molhada).
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp)).background(Luluco.Solid).border(1.dp, Luluco.CardBorder, RoundedCornerShape(14.dp))
+                    .clickable { menu = true }.testTag("mais_${o.routine.id}")
+                    .then(Modifier.semantics { contentDescription = "Adiar ou pular" }), contentAlignment = Alignment.Center) {
+                    Text("•••", fontSize = 18.sp, letterSpacing = 1.sp, color = Luluco.Cream, fontWeight = FontWeight.Bold)
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.background(Luluco.SolidHigh)) {
+                    DropdownMenuItem(text = { Text("Adiar", fontSize = 17.sp) }, onClick = { menu = false; adiando = true }, modifier = Modifier.testTag("adiar_${o.routine.id}"))
+                    DropdownMenuItem(text = { Text("Pular esta vez", fontSize = 17.sp) }, onClick = { menu = false; vm.skipComAviso(o) })
                 }
             }
         }
@@ -384,14 +391,14 @@ fun MetricCard(modifier: Modifier, param: String, value: Double?, at: Long?, ran
         range == null -> Status.SEM_MEDICAO
         else -> statusOf(value, range)
     }
-    Column(modifier.padding(16.dp)) {
+    Column(modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Eyebrow(Params.label(param), Modifier.weight(1f))
             Badge(statusLabel(status), statusColor(status))
         }
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value?.let { animatedParam(param, it) } ?: "-", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 36.sp, letterSpacing = (-1).sp, color = Luluco.Cream)
+            Text(value?.let { animatedParam(param, it) } ?: "-", fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = 32.sp, letterSpacing = (-1).sp, color = Luluco.Cream)
             Spacer(Modifier.width(6.dp))
             Text(Params.unit(param), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
             Spacer(Modifier.weight(1f))
