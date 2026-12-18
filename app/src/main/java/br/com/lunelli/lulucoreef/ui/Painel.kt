@@ -119,7 +119,6 @@ fun PainelScreen(vm: MainViewModel, nav: Nav) {
         val wide = maxWidth > 640.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Header(Modifier.cascade(0), tank?.nome ?: "Luluco Reef", tank?.fotoVitrinePath, now, health, healthVar, volume, livestock.filter { it.status == "ativo" }.sumOf { it.quantidade }) { showScore = true }
-            val hojeVazio = dayOffset == 0 && dayList.isEmpty()
 
             AvisoDeQueda()
             AvisoDeAtualizacao()
@@ -157,8 +156,9 @@ fun PainelScreen(vm: MainViewModel, nav: Nav) {
                     val shown = Params.ALL.filter { it in settings.shownParams }
                     if (shown.isEmpty()) Panel(Modifier.fillMaxWidth()) { Muted("Nenhum parâmetro escolhido. Ajuste em Ajustes > O que aparece nas telas.") }
                     // um so card, dividido por linhas finas (sem um bloco por parametro)
-                    // sem rotina no dia a coluna das metricas fica mais larga e cabe uma terceira coluna
-                    val porLinha = if (wide && hojeVazio) 3 else 2
+                    // v1.0.1: sempre duas por linha. Tres por linha cortava o "0,001" da salinidade e
+                    // deixava um vao embaixo, porque a coluna do Hoje agora tem alimentacao e timer.
+                    val porLinha = 2
                     if (shown.isNotEmpty()) Panel(Modifier.fillMaxWidth(), padding = 0.dp) {
                         shown.chunked(porLinha).forEachIndexed { ri, pair ->
                             if (ri > 0) HorizontalDivider(color = Luluco.Divider, thickness = 1.dp)
@@ -183,9 +183,10 @@ fun PainelScreen(vm: MainViewModel, nav: Nav) {
             }
             if (wide) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    // sem rotina no dia a coluna do Hoje encolhe e os parametros ganham o espaco
-                    hoje(Modifier.weight(if (hojeVazio) 0.62f else 1f).cascade(1))
-                    metricas(Modifier.weight(if (hojeVazio) 1.38f else 1f).cascade(2))
+                    // v1.0.1: a coluna do Hoje nao encolhe mais. Com alimentacao e timer ela nunca fica
+                    // vazia, e estreita ela cortava os botoes do timer ("..") e a roleta da racao.
+                    hoje(Modifier.weight(1f).cascade(1))
+                    metricas(Modifier.weight(1f).cascade(2))
                 }
             } else {
                 hoje(Modifier.fillMaxWidth().cascade(1))
@@ -248,7 +249,7 @@ private fun Header(modifier: Modifier, nome: String, foto: String?, now: Long, h
                 // quanto a nota andou na semana, ao lado do anel (aqui a cor tem sinal: subir e bom)
                 if (variacao != null) DeltaBadge("${kotlin.math.abs(variacao)} em 7 dias", variacao.coerceIn(-1, 1), comSinal = true)
                 Box(Modifier.clip(CircleShape).clickable(onClick = onScore).padding(4.dp)) {
-                    HealthRing(health.score, 88.dp, stroke = 6.dp, critico = health.critico)
+                    HealthRing(health.score, 74.dp, stroke = 6.dp, critico = health.critico)
                 }
             }
         }

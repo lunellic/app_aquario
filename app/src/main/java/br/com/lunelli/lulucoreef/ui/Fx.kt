@@ -126,32 +126,27 @@ fun HealthRing(score: Int?, size: Dp, modifier: Modifier = Modifier, stroke: Dp 
     LaunchedEffect(score, anim) { if (anim) a.animateTo((score ?: 0) / 100f, tween(1100, easing = FastOutSlowInEasing)) else a.snapTo((score ?: 0) / 100f) }
     val color = scoreColor(score, critico)
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        // Mostrador de tracos em vez de arco cheio: o traco marca o passo da escala, entao da para
-        // ver quanto falta sem ler o numero. O arco cheio so dizia "mais ou menos cheio".
+        // v1.0.1: arco continuo (trilho apagado + arco na cor da nota). O mostrador de 44 tracos
+        // ficou serrilhado na tela do Fire e o numero invadia os tracos.
         Canvas(Modifier.size(size)) {
-            val tracos = 44
-            val raio = this.size.minDimension / 2 - stroke.toPx() * 1.2f
-            val centro = Offset(this.size.width / 2, this.size.height / 2)
-            val acesos = if (score == null) 0 else Math.round(a.value * tracos)
-            val w = stroke.toPx() * 0.52f
-            for (i in 0 until tracos) {
-                val ang = (i.toFloat() / tracos) * 2f * PI.toFloat() - PI.toFloat() / 2f
-                val r1 = raio - stroke.toPx() * 1.05f
-                val p1 = Offset(centro.x + cos(ang) * r1, centro.y + sin(ang) * r1)
-                val p2 = Offset(centro.x + cos(ang) * raio, centro.y + sin(ang) * raio)
-                drawLine(
-                    if (i < acesos) color else Color.White.copy(alpha = 0.09f),
-                    p1, p2, strokeWidth = w, cap = StrokeCap.Round,
-                )
-            }
+            val sw = stroke.toPx()
+            val d = this.size.minDimension - sw
+            val tl = Offset((this.size.width - d) / 2, (this.size.height - d) / 2)
+            drawArc(Color.White.copy(alpha = 0.08f), 0f, 360f, false, tl, Size(d, d), style = Stroke(sw))
+            if (score != null && a.value > 0f) drawArc(color, -90f, 360f * a.value.coerceIn(0f, 1f), false, tl, Size(d, d), style = Stroke(sw, cap = StrokeCap.Round))
         }
+        // Tamanho do texto preso ao tamanho do anel, sem a escala de fonte do aparelho: no Fire a
+        // fonte grande do sistema empurrava o "92" para cima do anel e cortava o "SAUDE".
+        val dens = androidx.compose.ui.platform.LocalDensity.current
+        val numSp = with(dens) { (size * 0.30f).toSp() }
+        val rotSp = with(dens) { (size * 0.085f).toSp() }
         androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 if (score == null) "-" else (a.value * 100).roundToInt().toString(),
-                fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = (size.value * 0.32f).sp,
-                letterSpacing = (-1).sp, color = color,
+                fontFamily = Display, fontWeight = FontWeight.SemiBold, fontSize = numSp, lineHeight = numSp,
+                letterSpacing = (-0.5).sp, color = color, maxLines = 1,
             )
-            if (label != null) Text(label.uppercase(), fontSize = (size.value * 0.095f).coerceAtLeast(10f).sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold, color = Luluco.TextSoft)
+            if (label != null) Text(label.uppercase(), fontSize = rotSp, lineHeight = rotSp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold, color = Luluco.TextSoft, maxLines = 1)
         }
     }
 }

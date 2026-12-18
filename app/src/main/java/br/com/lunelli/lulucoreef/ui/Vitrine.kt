@@ -296,15 +296,32 @@ fun NightScreen(vm: MainViewModel) {
         d to agendaOn(routines, logs, d, vm.zone).sortedBy { it.dueAt }.map { it.routine.titulo }.distinct()
     }
     Box(Modifier.fillMaxSize().background(Color(0xFF050608))) {
-        // Luz lateral parada. Antes ela acompanhava a onda e, por isso, redesenhava a tela inteira
-        // a cada quadro, a noite toda, so para mudar de tom devagar. Agora e um clarao fixo em
-        // violeta, desenhado uma vez: mesma profundidade, nenhum quadro por segundo.
+        // v1.0.1 (pedido do Lucas): fundo vivo, bem lento. Duas luzes (violeta e azul) passeiam
+        // devagar e uns pontinhos sobem como neve marinha. Para o Fire de 2017 nao redesenhar a tela
+        // a 60 quadros a noite toda, o relogio da animacao anda a 8 quadros por segundo: o movimento
+        // e de poucos pixels por segundo, entao nao da para ver a diferenca. Ajuda tambem contra
+        // marca na tela, porque nada fica parado no mesmo lugar.
+        var t by remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(Unit) {
+            val inicio = System.currentTimeMillis()
+            while (true) { t = (System.currentTimeMillis() - inicio) / 1000f; delay(125) }
+        }
         androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val rad = size.height * 0.9f
-            listOf(0f, size.width).forEach { cx ->
-                drawRect(androidx.compose.ui.graphics.Brush.radialGradient(
-                    listOf(Luluco.Pool.copy(alpha = 0.10f), Color.Transparent),
-                    center = androidx.compose.ui.geometry.Offset(cx, size.height / 2), radius = rad))
+            val w = size.width; val h = size.height
+            val pi2 = (2 * Math.PI).toFloat()
+            fun luz(cor: Color, alfa: Float, cx: Float, cy: Float, r: Float) = drawRect(
+                androidx.compose.ui.graphics.Brush.radialGradient(listOf(cor.copy(alpha = alfa), Color.Transparent),
+                    center = androidx.compose.ui.geometry.Offset(cx, cy), radius = r))
+            luz(Luluco.Pool, 0.13f, w * (0.22f + 0.12f * kotlin.math.sin(t * pi2 / 97f)), h * (0.55f + 0.18f * kotlin.math.cos(t * pi2 / 131f)), h * 0.85f)
+            luz(Color(0xFF1E5BFF), 0.09f, w * (0.80f + 0.10f * kotlin.math.cos(t * pi2 / 113f)), h * (0.40f + 0.20f * kotlin.math.sin(t * pi2 / 151f)), h * 0.75f)
+            // neve marinha: 18 pontinhos, cada um com velocidade, faixa e balanco proprios
+            for (i in 0 until 18) {
+                val sem = (i * 7919 % 1000) / 1000f
+                val vel = 6f + 10f * ((i * 3571 % 1000) / 1000f)   // px por segundo
+                val y = h + 20f - ((t * vel + sem * h * 1.4f) % (h + 40f))
+                val x = w * ((i * 0.0557f + sem * 0.9f) % 1f) + 14f * kotlin.math.sin(t / (5f + i % 4) + i)
+                val a = 0.10f + 0.12f * ((i * 613 % 100) / 100f)
+                drawCircle(Color.White.copy(alpha = a), radius = 1.4f + (i % 3) * 0.8f, center = androidx.compose.ui.geometry.Offset(x, y))
             }
         }
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {

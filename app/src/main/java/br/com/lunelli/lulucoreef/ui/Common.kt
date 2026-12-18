@@ -156,7 +156,7 @@ fun Muted(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_V
 
 /** Botao grande para mao molhada. Laranja por padrao; texto escolhido pelo contraste. */
 @Composable
-fun BigButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Luluco.Pool, onClick: () -> Unit) {
+fun BigButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Luluco.Pool, contentPadding: PaddingValues = ButtonDefaults.ContentPadding, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     // so o verde-agua vira botao de destaque (contornado e levemente tingido); qualquer outra cor vira neutro
     val primary = color == Luluco.Pool || color == Luluco.Ok
@@ -164,7 +164,7 @@ fun BigButton(text: String, modifier: Modifier = Modifier, enabled: Boolean = tr
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 52.dp).pressSpring(source)
             .border(1.dp, if (primary) Luluco.Pool.copy(alpha = 0.55f) else Luluco.CardBorder, shape),
-        shape = shape, interactionSource = source,
+        shape = shape, interactionSource = source, contentPadding = contentPadding,
         colors = ButtonDefaults.buttonColors(containerColor = if (primary) tint(Luluco.Pool, 0.12f) else Luluco.Solid, contentColor = if (primary) Luluco.PoolText else Luluco.Cream,
             disabledContainerColor = Luluco.Solid, disabledContentColor = Luluco.TextFaint),
     ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) }
@@ -177,7 +177,7 @@ fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick
     val bd = if (selected) Luluco.Cream else Luluco.CardBorder
     val fg = if (selected) Luluco.Navy else Luluco.TextSoft
     Box(
-        modifier.clip(shape).background(bg).border(1.dp, bd, shape).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp),
+        modifier.clip(shape).background(bg).border(1.dp, bd, shape).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
     ) { Text(text, color = fg, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
 }

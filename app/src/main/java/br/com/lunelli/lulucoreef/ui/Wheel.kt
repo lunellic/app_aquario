@@ -99,7 +99,10 @@ fun WheelPicker(items: List<String>, index: Int, onIndex: (Int) -> Unit, modifie
                 val dist = abs(i - centro)
                 Box(Modifier.height(itemH).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(items[i], fontSize = if (dist == 0) 22.sp else 16.sp, fontWeight = if (dist == 0) FontWeight.SemiBold else FontWeight.Normal,
-                        color = when { dist == 0 && active -> Luluco.Cream; dist == 0 -> Luluco.TextSoft; else -> Luluco.TextFaint })
+                        color = when { dist == 0 && active -> Luluco.Cream; dist == 0 -> Luluco.TextSoft; else -> Luluco.TextFaint },
+                        // nunca quebra linha: "Vitalis flocos" em duas linhas saia cortado pela faixa
+                        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp))
                 }
             }
             items(respiro) { Spacer(Modifier.height(itemH)) }

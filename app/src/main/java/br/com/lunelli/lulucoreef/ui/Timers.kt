@@ -74,9 +74,9 @@ fun TimerBlock(nav: Nav, compact: Boolean = true) {
             val presets = Clocks.PRESETS
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { min ->
-                    BigButton("$min min", Modifier.weight(1f), color = Luluco.Solid) { Clocks.startTimer(ctx, min) }
+                    BigButton("$min min", Modifier.weight(1f), color = Luluco.Solid, contentPadding = PaddingValues(horizontal = 4.dp)) { Clocks.startTimer(ctx, min) }
                 }
-                BigButton("Definir", Modifier.weight(1f), color = Luluco.Solid) { definir = true }
+                BigButton("Definir", Modifier.weight(1f), color = Luluco.Solid, contentPadding = PaddingValues(horizontal = 4.dp)) { definir = true }
             }
             if (timers.isEmpty()) Muted("Toque num tempo para começar. O alarme toca no fim, mesmo com a tela apagada.")
             else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
