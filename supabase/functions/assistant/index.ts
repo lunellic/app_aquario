@@ -1,6 +1,6 @@
 // Edge Function `assistant`: unica porta do app para a IA (spec 11). O app nunca fala com a Anthropic.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { ANALYSIS_REQUEST, askClaude, checkLimit, CORS, json, LimitError } from "../_shared/ai.ts";
+import { ANALYSIS_REQUEST, askClaude, askClaudeTurns, CHAT_RULES, checkLimit, CONSULTOR_REQUEST, CORS, json, LimitError } from "../_shared/ai.ts";
 import { loadCtx, summarize } from "../_shared/context.ts";
 import { parseSpecies, SPECIES_REQUEST } from "../_shared/species.ts";
 
@@ -18,12 +18,38 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? "");
-    if (!["analise", "pergunta", "saude", "especie"].includes(action)) return json({ error: "Ação inválida." }, 400);
+    if (!["analise", "pergunta", "saude", "especie", "consultor", "chat"].includes(action)) return json({ error: "Ação inválida." }, 400);
 
     const now = Date.now();
     const ctx = await loadCtx(db, null, now);
-    const context = summarize(ctx, now);
+    const context = summarize(ctx, now, { ids: action === "chat" });
     await checkLimit(service, userId);
+    // consultor e chat (celular): modelo mais capaz que o padrao, porque e onde ele investiga
+    const smart = Deno.env.get("ANTHROPIC_MODEL_SMART") || "claude-sonnet-5-5";
+
+    if (action === "consultor") {
+      const texto = await askClaudeTurns(context, [{ role: "user", content: CONSULTOR_REQUEST }], 700, { model: smart });
+      await db.from("ai_analyses").insert({ gatilho: "manual", pergunta: "depois do teste", texto });
+      return json({ texto });
+    }
+    if (action === "chat") {
+      const hist = Array.isArray(body.historico) ? body.historico.slice(-10) : [];
+      const turns = hist
+        .map((m: { de?: string; texto?: string }) => ({ role: m.de === "eu" ? "user" as const : "assistant" as const, content: String(m.texto ?? "").slice(0, 2000) }))
+        .filter((t: { content: string }) => t.content.trim());
+      // junta turnos seguidos do mesmo lado (a API exige alternar)
+      const merged: { role: "user" | "assistant"; content: string }[] = [];
+      for (const t of turns) {
+        const last = merged[merged.length - 1];
+        if (last && last.role === t.role) last.content += "\n\n" + t.content; else merged.push({ ...t });
+      }
+      if (!merged.length || merged[merged.length - 1].role !== "user") return json({ error: "Escreva a pergunta." }, 400);
+      merged[0] = merged[0].role === "user" ? { role: "user", content: `${CHAT_RULES}\n\n${merged[0].content}` } : merged[0];
+      if (merged[0].role !== "user") merged.unshift({ role: "user", content: CHAT_RULES });
+      const texto = await askClaudeTurns(context, merged, 1500, { model: smart, web: true });
+      await db.from("ai_analyses").insert({ gatilho: "chat", pergunta: merged[merged.length - 1].content.slice(0, 1000), texto });
+      return json({ texto });
+    }
 
     if (action === "especie") {
       const l = ctx.livestock.find((x) => x.id === body.livestock_id);

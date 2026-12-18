@@ -25,7 +25,7 @@ const ZONA = {
   ideal: '#34C77B',     // dentro da faixa ideal
   atencao: '#E8A33C',   // fora do ideal, dentro do tolerado
   critico: '#E5534B',   // fora do tolerado
-  semDado: '#5B6573',   // sem medicao
+  semDado: '#7F91AD',   // sem medicao
 };
 const ROTULO_ZONA = { ideal: 'na faixa', atencao: 'atenção', critico: 'crítico', semDado: 'sem medição' };
 
@@ -71,8 +71,8 @@ function pilula(texto, cor, comPonto) {
  */
 function pilulaDelta(texto, sinal, comSinal) {
   const seta = sinal > 0 ? '↗ ' : sinal < 0 ? '↘ ' : '= ';
-  if (!comSinal) return pilula(seta + texto, '#8B95A3', false);
-  return pilula(seta + texto, sinal > 0 ? ZONA.ideal : sinal < 0 ? ZONA.critico : '#8B95A3', false);
+  if (!comSinal) return pilula(seta + texto, '#A7B6CC', false);
+  return pilula(seta + texto, sinal > 0 ? ZONA.ideal : sinal < 0 ? ZONA.critico : '#A7B6CC', false);
 }
 
 /**
@@ -143,7 +143,7 @@ function barraDeFaixas(param, dias) {
 const AREA = {
   painel: '#2CC5A8', teste: '#4C8DF6', tpa: '#38BDF8', dose: '#C2855A', jornal: '#E06C9F',
   animal: '#8FD14F', saude: '#B07BE8', equip: '#94A3B8', grafico: '#8B7CF6',
-  relatorio: '#6E7FF3', calc: '#EAB308', financas: '#10B981', ajustes: '#8B95A3',
+  relatorio: '#6E7FF3', calc: '#EAB308', financas: '#10B981', ajustes: '#A7B6CC',
 };
 
 /** Traco de cada icone, numa caixa de 24 por 24. */
@@ -315,14 +315,25 @@ function minigrafico(pontos, range, largura, altura) {
   linha.setAttribute('stroke-width', '1.3');
   linha.setAttribute('vector-effect', 'non-scaling-stroke');
   svg.appendChild(linha);
+  // pontos em HTML por cima do SVG esticado: assim continuam redondos em qualquer largura
+  const cx = el('div', 'mini-cx');
+  cx.appendChild(svg);
   pontos.forEach((p) => {
-    const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     const cor = range ? corDaZona(p.v, range) : 'var(--suave)';
-    Object.entries({ cx: x(p.em).toFixed(1), cy: y(p.v).toFixed(1), r: 2.1, fill: p.duvida ? 'var(--fundo)' : cor, stroke: cor, 'stroke-width': 1.1 })
-      .forEach(([k, v]) => c.setAttribute(k, v));
-    svg.appendChild(c);
+    cx.appendChild(pontoGraf(x(p.em) / L, y(p.v) / A, cor, p.duvida, 5));
   });
-  return svg;
+  return cx;
+}
+
+/** Bolinha de grafico em HTML, posicionada em fracao da caixa (0 a 1). */
+function pontoGraf(fx, fy, cor, duvida, tamanho) {
+  const d = el('span', 'ponto-graf');
+  d.style.left = `${(fx * 100).toFixed(2)}%`;
+  d.style.top = `${(fy * 100).toFixed(2)}%`;
+  d.style.width = d.style.height = `${tamanho}px`;
+  d.style.background = duvida ? 'var(--fundo)' : cor;
+  d.style.borderColor = cor;
+  return d;
 }
 
 /**

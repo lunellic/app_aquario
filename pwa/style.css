@@ -11,15 +11,20 @@
 :root {
   /* seletor de data e teclado do sistema no tema escuro, senao o campo de data vinha branco */
   color-scheme: dark;
-  --fundo: #090A11;
-  --card: #13141E;
-  --borda: #212338;
-  --solido: #191B28;
-  --creme: #ECEFF3;
-  --suave: #8B95A3;
-  --fraco: #5B6573;
+  /*
+   * v1.0 (18/12): azul-marinho de agua funda no lugar do preto-tinta. O app tem que parecer
+   * continuacao do aquario, que e azul e violeta sob a luz actinica. Os cinzas subiram um degrau:
+   * na tela do Fire (e no sol) os dois cinzas escuros de antes viravam um so.
+   */
+  --fundo: #061224;
+  --card: #0C1C33;
+  --borda: #1C304F;
+  --solido: #11243F;
+  --creme: #EEF3F9;
+  --suave: #A7B6CC;
+  --fraco: #7F91AD;
   --pool: #7B61FF;
-  --pool-texto: #A796FF;
+  --pool-texto: #B2A3FF;
   --ok: #34C77B;
   --aviso: #E8A33C;
   --critico: #E5534B;
@@ -69,12 +74,24 @@ header {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  padding: calc(var(--safe-t) + 14px) 16px 12px;
-  background: linear-gradient(var(--fundo) 70%, transparent);
+  padding: calc(var(--safe-t) + 12px) 16px 10px;
+  /* fundo de vidro: o conteudo passa por baixo borrado e o titulo continua legivel */
+  background: rgba(6, 18, 36, 0.72);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s, padding 0.2s;
 }
+header.rolou { border-bottom-color: rgba(255, 255, 255, 0.06); padding-bottom: 8px; }
+header .eyebrow { transition: opacity 0.2s, max-height 0.2s; max-height: 16px; overflow: hidden; }
+header.rolou .eyebrow { opacity: 0; max-height: 0; }
+header.rolou h2 { font-size: 18px; }
+header h2 { transition: font-size 0.2s; }
 header h2 { margin: 2px 0 0; font-size: 22px; letter-spacing: -0.4px; }
 
-main { padding: 0 16px calc(var(--safe-b) + 92px); }
+/* min-height: tela curta nao pode encolher a pagina, senao o iPhone solta a barra de baixo do pe da tela */
+main { padding: 8px 16px calc(var(--safe-b) + 110px); min-height: 100vh; min-height: 100dvh; }
+html { background: var(--fundo); min-height: 100%; }
 
 /*
  * Espaco entre blocos empilhados.
@@ -92,8 +109,13 @@ nav#abas {
   left: 0; right: 0; bottom: 0;
   display: flex;
   border-top: 1px solid var(--borda);
-  background: rgba(11, 14, 19, 0.94);
-  backdrop-filter: blur(12px);
+  background: rgba(6, 18, 36, 0.86);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  /* altura fixa em todas as telas: antes ela mudava conforme a tela e sobrava um vao embaixo */
+  height: calc(64px + var(--safe-b));
+  align-items: stretch;
+  z-index: 20;
   padding-bottom: var(--safe-b);
 }
 nav#abas button {
@@ -412,15 +434,33 @@ nav#abas button { position: relative; z-index: 1; transition: color 0.2s; }
  */
 
 /* clarao ambiente no topo, bem apagado. Da profundidade sem custar desenho nenhum */
-body::before {
+body::before, body::after {
   content: '';
   position: fixed;
-  top: 0; left: 0; right: 0;
-  height: 320px;
-  background: radial-gradient(120% 100% at 50% 0%, rgba(44, 197, 168, 0.10), transparent 70%);
   pointer-events: none;
   z-index: 0;
 }
+/* luz actinica de cima, azul e violeta, como a do aquario */
+body::before {
+  top: -10vh; left: -20vw; right: -20vw;
+  height: 70vh;
+  background:
+    radial-gradient(60% 60% at 30% 20%, rgba(123, 97, 255, 0.16), transparent 70%),
+    radial-gradient(55% 55% at 75% 10%, rgba(56, 140, 255, 0.14), transparent 70%);
+  animation: luz 18s ease-in-out infinite alternate;
+}
+/* reflexo de agua bem leve no fundo (so atras do conteudo, nunca por cima dos numeros) */
+body::after {
+  inset: 0;
+  opacity: 0.35;
+  background:
+    repeating-radial-gradient(circle at 20% 30%, rgba(120, 170, 255, 0.035) 0 2px, transparent 2px 46px),
+    repeating-radial-gradient(circle at 80% 60%, rgba(150, 120, 255, 0.03) 0 2px, transparent 2px 58px);
+  animation: luz2 26s ease-in-out infinite alternate;
+}
+@keyframes luz { from { transform: translate3d(-3%, 0, 0); } to { transform: translate3d(3%, 2%, 0); } }
+@keyframes luz2 { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-2%, 1.5%, 0) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { body::before, body::after { animation: none; } }
 #app, #login { position: relative; z-index: 1; }
 
 /* pilula de estado: a cor so aparece onde ha estado */
@@ -654,3 +694,147 @@ button.ghost.texto, button.ghost.perigo:not(.mini) { font-size: 15px; padding: 1
 
 .kit-entre { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0; }
 .kit-ok { color: var(--ok, #2CC5A8); font-weight: 600; }
+
+/* ================================================================ v1.0 (18/12): estrutura nova
+ * Barra de baixo com tres coisas: Inicio, Registrar no meio e Financas. O resto mora na gaveta
+ * que abre pelo botao do topo, como o menu da Agenda Lunelli.
+ */
+header { align-items: center; }
+header > div { flex: 1; min-width: 0; }
+button#menu-btn { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 13px; background: var(--solido); border: 1px solid var(--borda); color: var(--creme); display: grid; place-items: center; }
+
+nav#abas button[data-aba="registrar"] { flex: 0 0 76px; }
+nav#abas button[data-aba="registrar"] svg { width: 26px; height: 26px; }
+nav#abas .registrar-bola {
+  width: 54px; height: 54px; border-radius: 18px; display: grid; place-items: center; margin-top: -18px;
+  background: linear-gradient(155deg, #9078FF, #5B45E0); color: #fff;
+  box-shadow: 0 8px 22px rgba(91, 69, 224, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.2s;
+}
+nav#abas button[data-aba="registrar"]:active .registrar-bola { transform: scale(0.94); }
+nav#abas button[data-aba="registrar"].ativo { color: var(--pool-texto); }
+
+/* gaveta */
+#gaveta { position: fixed; inset: 0; z-index: 45; pointer-events: none; }
+#gaveta-fundo { position: absolute; inset: 0; background: rgba(2, 8, 18, 0.55); opacity: 0; transition: opacity 0.26s; }
+#gaveta-corpo {
+  position: absolute; top: 0; bottom: 0; left: 0; width: min(84vw, 340px); overflow-y: auto;
+  background: rgba(10, 26, 48, 0.96); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  border-right: 1px solid var(--borda); border-radius: 0 24px 24px 0;
+  padding: calc(var(--safe-t) + 18px) 12px calc(var(--safe-b) + 18px);
+  transform: translateX(-104%); transition: transform 0.34s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+#gaveta.aberta { pointer-events: auto; }
+#gaveta.aberta #gaveta-fundo { opacity: 1; }
+#gaveta.aberta #gaveta-corpo { transform: none; }
+.gaveta-cab { display: flex; align-items: center; gap: 12px; padding: 0 8px 14px; }
+.gaveta-cab img { width: 40px; height: 40px; border-radius: 12px; }
+.gaveta-nome { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+.gaveta-grupo { font-size: 11px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--fraco); font-weight: 700; margin: 16px 10px 6px; }
+button.gaveta-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 10px; border-radius: 14px; background: none;
+  color: var(--creme); font-size: 15.5px; font-weight: 600; text-align: left;
+}
+button.gaveta-item small { display: block; font-size: 12px; font-weight: 500; color: var(--suave); margin-top: 1px; }
+button.gaveta-item.ativo { background: rgba(123, 97, 255, 0.16); }
+button.gaveta-item:active { background: rgba(255, 255, 255, 0.06); }
+#gaveta-corpo > * { transition: opacity 0.3s, transform 0.36s cubic-bezier(0.2, 0.9, 0.25, 1); }
+#gaveta:not(.aberta) #gaveta-corpo > * { opacity: 0; transform: translateX(-12px); }
+
+/* folha: sobe de baixo, o fundo escurece junto, e fecha arrastando para baixo */
+#folha { pointer-events: none; }
+#folha.aberta { pointer-events: auto; }
+#folha-fundo { opacity: 0; transition: opacity 0.28s; background: rgba(2, 8, 18, 0.6); }
+#folha.aberta #folha-fundo { opacity: 1; }
+#folha-corpo {
+  transform: translateY(104%);
+  transition: transform 0.38s cubic-bezier(0.2, 0.9, 0.25, 1);
+  background: linear-gradient(180deg, #0D213D, var(--fundo) 220px);
+  box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.45);
+  padding-top: 8px;
+}
+#folha.aberta #folha-corpo { transform: translateY(var(--arrasto, 0px)); }
+#folha.arrastando #folha-corpo { transition: none; }
+.folha-alca { width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.22); margin: 0 auto 4px; }
+.folha-topo { touch-action: none; padding-top: 4px; }
+
+/* botao de criar: pequeno, flutuando no canto de baixo, no lugar do botao roxo da largura toda */
+button.fab {
+  position: fixed; right: 16px; bottom: calc(var(--safe-b) + 80px); z-index: 18; width: auto;
+  display: inline-flex; align-items: center; gap: 8px; padding: 13px 18px 13px 15px; border-radius: 18px;
+  font-size: 15px; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 4px 14px rgba(91, 69, 224, 0.35);
+  background: linear-gradient(155deg, #9078FF, #5B45E0); color: #fff;
+}
+button.fab::before { content: '+'; font-size: 22px; line-height: 1; font-weight: 500; margin-top: -2px; }
+.aba.hidden button.fab, #folha button.fab { display: none; }
+
+/* Inicio */
+.cab-sec { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 2px -2px; }
+.cab-sec h3 { margin: 0; }
+button.compartilhar { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 13px; background: var(--solido); border: 1px solid var(--borda); color: var(--creme); }
+.item .detalhe { font-size: 13px; color: var(--suave); margin-top: 6px; white-space: pre-wrap; line-height: 1.4; }
+.item.abre-detalhe { cursor: pointer; }
+.acoes-rotina { flex-direction: row; align-items: center; gap: 6px; }
+.acoes-rotina button.feito-btn { padding: 11px 16px; font-size: 14px; border-radius: 12px; background: var(--pool); color: #fff; }
+.acoes-rotina button.mais-btn { width: 38px; height: 38px; padding: 0; border-radius: 12px; background: var(--solido); border: 1px solid var(--borda); color: var(--creme); font-size: 18px; line-height: 1; letter-spacing: 1px; }
+
+/* alimentacao */
+.card-alim { display: grid; gap: 12px; }
+.alim-topo { display: flex; align-items: center; gap: 12px; }
+.alim-topo .titulo { font-size: 15px; font-weight: 600; }
+.alim-hoje { font-size: 13px; color: var(--suave); }
+.alim-linha { display: flex; gap: 8px; align-items: stretch; }
+.alim-linha .roleta { flex: 1; }
+button.alimentei { flex: none; padding: 0 18px; border-radius: 14px; background: linear-gradient(155deg, #3FD08A, #1E9E63); color: #04150C; font-weight: 700; }
+
+/* roleta: lista com encaixe, o item do meio e o escolhido */
+.roleta { position: relative; height: 132px; border-radius: 16px; background: var(--solido); border: 1px solid var(--borda); overflow: hidden; }
+.roleta-lista { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 44px 0; }
+.roleta-lista::-webkit-scrollbar { display: none; }
+.roleta-item { height: 44px; display: grid; place-items: center; scroll-snap-align: center; font-size: 17px; color: var(--fraco); transition: color 0.15s, transform 0.15s; user-select: none; -webkit-user-select: none; }
+.roleta-item.meio { color: var(--creme); font-weight: 700; font-size: 22px; }
+.roleta::before { content: ''; position: absolute; left: 8px; right: 8px; top: 44px; height: 44px; border-radius: 12px; background: rgba(123, 97, 255, 0.14); border: 1px solid rgba(123, 97, 255, 0.35); pointer-events: none; }
+.roleta::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--solido), transparent 34%, transparent 66%, var(--solido)); }
+.roleta-un { position: absolute; right: 14px; top: 44px; height: 44px; display: grid; place-items: center; font-size: 13px; color: var(--suave); pointer-events: none; z-index: 1; }
+
+/* aquario: icone por tipo e foto */
+.selo-animal { width: 40px; height: 40px; border-radius: 12px 12px 12px 4px; display: grid; place-items: center; flex: none; overflow: hidden; }
+.selo-animal img { width: 100%; height: 100%; object-fit: cover; }
+.foto-ficha { width: 100%; max-height: 260px; object-fit: cover; border-radius: 16px; }
+
+/* assistente */
+.ia-card { border-color: rgba(123, 97, 255, 0.45); background: linear-gradient(160deg, rgba(123, 97, 255, 0.12), var(--card) 60%); }
+.ia-texto { white-space: pre-wrap; line-height: 1.5; font-size: 14.5px; }
+.ia-rotulo { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 1.1px; font-weight: 700; color: var(--pool-texto); }
+.chat { display: grid; gap: 10px; }
+.msg { max-width: 88%; padding: 10px 13px; border-radius: 16px; white-space: pre-wrap; line-height: 1.45; font-size: 14.5px; }
+.msg.eu { justify-self: end; background: var(--pool); color: #fff; border-radius: 16px 16px 4px 16px; }
+.msg.ia { justify-self: start; background: var(--card); border: 1px solid var(--borda); border-radius: 4px 16px 16px 16px; }
+.proposta { display: grid; gap: 8px; padding: 10px 12px; border-radius: 14px; border: 1px dashed rgba(123, 97, 255, 0.55); background: rgba(123, 97, 255, 0.08); }
+.chat-entrada { position: sticky; bottom: calc(var(--safe-b) + 74px); display: flex; gap: 8px; padding: 8px; border-radius: 18px; background: rgba(10, 26, 48, 0.92); border: 1px solid var(--borda); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.chat-entrada textarea { flex: 1; min-height: 46px; max-height: 140px; }
+.chat-entrada button { flex: none; }
+
+/* esqueleto generico (alarmes e o que mais carregar) */
+.esq-linha { height: 54px; border-radius: 14px; background: var(--card); border: 1px solid var(--borda); position: relative; overflow: hidden; }
+.esq-linha::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .07) 50%, transparent 70%); transform: translateX(-100%); animation: esqP 1.5s ease-in-out infinite; }
+#folha.hidden.descendo { display: block !important; }
+.roleta.apagada .roleta-item.meio { color: var(--suave); font-weight: 600; }
+.roleta.apagada::before { background: rgba(255, 255, 255, 0.04); border-color: var(--borda); }
+/* o campo de texto continua existindo (e e ele que o salvar le), mas quem escolhe e a roleta */
+label.com-roleta { position: relative; }
+label.com-roleta input { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; padding: 0; border: 0; left: 0; bottom: 0; }
+.roleta-cab { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.roleta-cab .dica-roleta { font-size: 11.5px; color: var(--fraco); }
+button.limpar-roleta { background: none; padding: 2px 4px; font-size: 12px; font-weight: 600; color: var(--pool-texto); }
+.mini-cx { position: relative; margin-top: 8px; }
+.mini-cx svg.mini { margin-top: 0; }
+.ponto-graf { position: absolute; border-radius: 50%; border: 1.5px solid; transform: translate(-50%, -50%); pointer-events: none; box-sizing: border-box; }
+.roleta.compacta { height: 96px; }
+.roleta.compacta .roleta-lista { padding: 32px 0; }
+.roleta.compacta .roleta-item { height: 32px; font-size: 14px; }
+.roleta.compacta .roleta-item.meio { font-size: 16px; }
+.roleta.compacta::before { top: 32px; height: 32px; }
+.roleta.compacta .roleta-un { top: 32px; height: 32px; }
+button.alimentei { min-width: 108px; font-size: 15px; }
+main { padding-bottom: calc(var(--safe-b) + 150px); }

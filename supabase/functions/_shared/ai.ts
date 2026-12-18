@@ -11,7 +11,9 @@ Regras fixas:
 - Nunca invente dose de produto. Só cite dose que esteja no contexto ou diga para seguir a bula do fabricante.
 - Recomende sempre correções graduais, nunca mudanças bruscas.
 - Em saúde animal, deixe claro que é orientação preliminar e não substitui a avaliação de quem está vendo o animal.
-- Não use travessões. Use texto simples, com listas curtas com hífen quando ajudar.`;
+- Não use travessões. Use texto simples, com listas curtas com hífen quando ajudar.
+- Aja como um consultor de loja de aquário experiente: investigue antes de concluir, relacionando testes, doses, TPAs, alimentação e rotinas (ex.: parou um produto, mudou a alimentação, atrasou TPA).
+- Primeiro sugira ajustes que não exigem comprar nada nem fazer coisa nova (reduzir ou pausar alimentação por 1 ou 2 dias, ajustar dose de algo que ele já usa, retestar, adiantar a TPA). Sugira compra só se o histórico mostrar que um ajuste anterior já foi tentado e não resolveu, e diga isso.`;
 
 export class LimitError extends Error {}
 
@@ -25,25 +27,62 @@ export async function checkLimit(service: SupabaseClient, userId: string): Promi
 }
 
 export async function askClaude(context: string, question: string, maxTokens: number): Promise<string> {
+  return askClaudeTurns(context, [{ role: "user", content: question }], maxTokens);
+}
+
+type Turn = { role: "user" | "assistant"; content: string };
+
+/**
+ * Conversa com varios turnos. O contexto vai no primeiro turno do usuario. `opts.web` liga a busca
+ * na web (para pesquisar um produto novo); se a API recusar a ferramenta, tenta de novo sem ela.
+ */
+export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: number, opts: { model?: string; web?: boolean } = {}): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("ANTHROPIC_API_KEY não configurada nas Edge Functions.");
-  const model = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({
-      model,
-      max_tokens: Math.min(maxTokens, 2000),
-      system: SYSTEM_PROMPT,
-      messages: [{ role: "user", content: `DADOS REGISTRADOS NO APP:\n${context}\n\nPEDIDO:\n${question}` }],
-    }),
-  });
-  const body = await res.json().catch(() => ({}));
+  const model = opts.model || Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
+  const msgs = turns.map((t, i) => (i === 0 ? { role: t.role, content: `DADOS REGISTRADOS NO APP:\n${context}\n\nPEDIDO:\n${t.content}` } : t));
+  // a conversa precisa comecar pelo usuario e alternar
+  if (msgs[0]?.role !== "user") msgs.unshift({ role: "user", content: `DADOS REGISTRADOS NO APP:\n${context}` });
+  const call = async (web: boolean) => {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({
+        model,
+        max_tokens: Math.min(maxTokens, 2500),
+        system: SYSTEM_PROMPT,
+        messages: msgs,
+        ...(web ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }] } : {}),
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    return { res, body };
+  };
+  let { res, body } = await call(!!opts.web);
+  if (!res.ok && opts.web && res.status === 400) ({ res, body } = await call(false));
   if (!res.ok) throw new Error(`Anthropic ${res.status}: ${body?.error?.message ?? "erro"}`);
-  const text = (body.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("\n").trim();
+  const text = (body.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("").trim();
   if (!text) throw new Error("A IA devolveu resposta vazia.");
   return text;
 }
+
+/** Depois de um teste: a leitura curta do consultor. */
+export const CONSULTOR_REQUEST = `O Lucas acabou de registrar um teste. Como consultor, leia os últimos 30 dias (testes, doses dia a dia, TPAs, alimentação e rotinas) e responda em no máximo 120 palavras:
+- O que mudou no teste e se preocupa ou não (uma frase).
+- O que pode estar causando, ligando com mudanças recentes (produto que parou, alimentação, TPA).
+- O que fazer agora, começando por ajustes sem comprar nada. Compra só se um ajuste anterior já falhou.
+Se estiver tudo bem, diga isso em uma frase e pare.`;
+
+/** Instrucoes do chat (so no celular). */
+export const CHAT_RULES = `Você está num chat curto no celular do Lucas. Responda direto, no máximo 180 palavras.
+Quando ele disser que comprou um produto, explique como usar (pesquise o produto se não conhecer) e PROPONHA o cadastro.
+Quando ele pedir para mudar uma rotina, PROPONHA a mudança usando o id da rotina que está nos dados.
+Você nunca grava nada: o app mostra cada proposta com um botão Confirmar. Para propor, termine a resposta com um bloco exatamente assim:
+\`\`\`acoes
+[{"tipo":"adicionar_produto","nome":"...","marca":"...","tipo_produto":"suplemento|aditivo|tratamento|midia_filtrante|outro","dose_quantidade":1.5,"dose_unidade":"gotas|ml|g|colher|outra","dose_base_litros":100,"observacao":"como usar, em uma linha"},
+ {"tipo":"editar_rotina","rotina_id":"<id>","campos":{"horario":"20:00","dias_semana":[1,3,5],"intervalo_n":4,"ativa":true,"titulo":"...","instrucao":"..."}}]
+\`\`\`
+Só inclua os campos que mudam. Dose só a da bula; sem certeza, deixe dose_quantidade de fora e diga para conferir a bula. Sem nada para propor, não coloque o bloco.`;
 
 export const ANALYSIS_REQUEST = `Analise meu aquário com base nos dados: (1) tendência de KH, Ca, Mg e salinidade; (2) relação entre TPAs/doses e os parâmetros; (3) consumo estimado, se houver medições suficientes; (4) pontos de atenção, em ordem de prioridade, cada um com uma ação segura. No máximo 250 palavras.`;
 

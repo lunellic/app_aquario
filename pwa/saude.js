@@ -125,7 +125,7 @@ function tabelaDoProtocolo(p, litros, inicioIso, diaAtual) {
 
 function desenharSaude(caixa) {
   const topo = el('div', 'linha-botoes');
-  const novo = el('button', 'primary', 'Nova observação ou tratamento');
+  const novo = el('button', 'primary fab', 'Nova observação ou tratamento');
   novo.onclick = () => folhaCasoForm(null, null);
   topo.appendChild(novo);
   caixa.appendChild(topo);
@@ -143,7 +143,7 @@ function desenharSaude(caixa) {
     c.appendChild(el('div', 'titulo', cs.titulo));
     c.appendChild(el('div', 'sub', [rotuloDe(CASO_TIPOS, cs.tipo), nomes[cs.livestock_id] || 'Aquário todo', `aberto em ${ddmm(cs.aberto_em)}`, `${ent.length} entrada${ent.length === 1 ? '' : 's'}`].join(' · ')));
     if (parado) c.appendChild(pilula(`sem nova entrada há ${Math.floor((Date.now() - ultima) / DIA_MS)} dias`, ZONA.atencao));
-    if (cs.fechado_em) c.appendChild(pilula(rotuloDe(DESFECHOS, cs.desfecho) || 'fechado', '#8B95A3'));
+    if (cs.fechado_em) c.appendChild(pilula(rotuloDe(DESFECHOS, cs.desfecho) || 'fechado', '#A7B6CC'));
     it.appendChild(c);
     it.onclick = () => folhaCaso(cs.id);
     return it;

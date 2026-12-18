@@ -11,6 +11,8 @@
 
 const PARAMS = ['kh', 'ca', 'mg', 'salinidade', 'no3', 'po4'];
 const ROTULOS = { kh: 'KH', ca: 'Cálcio', mg: 'Magnésio', salinidade: 'Salinidade', no3: 'NO3', po4: 'PO4' };
+// nos cards do Inicio: a sigla que todo aquarista conhece, para nunca cortar no meio ("MAGNÉ...")
+const SIGLAS = { kh: 'KH', ca: 'Ca', mg: 'Mg', salinidade: 'SG', no3: 'NO3', po4: 'PO4' };
 const UNIDADES = { kh: 'dKH', ca: 'ppm', mg: 'ppm', salinidade: '', no3: 'ppm', po4: 'ppm' };
 const CASAS = { kh: 2, ca: 0, mg: 0, salinidade: 3, no3: 1, po4: 2 };
 const DIA_MS = 86400000;
@@ -228,8 +230,15 @@ function ocorrenciasDeHoje(rotinas, logs, agora) {
   rotinas.forEach((r) => {
     const due = vencimento(r, hoje);
     if (due == null) return;
+    const log = achar(r, due);
+    // atividade de uma vez ja feita ou pulada: aparece so no dia em que foi resolvida (igual ao
+    // occurrencesOn do tablet). Sem isso, toda tarefa avulsa antiga voltava todo dia como feita.
+    if (r.recorrencia === 'unica' && log && (log.status === 'feito' || log.status === 'pulado')) {
+      const resolvido = new Date(log.feito_em || log.updated_at).getTime();
+      if (diaDe(resolvido).getTime() !== hoje.getTime()) return;
+    }
     noDia.add(r.id);
-    lista.push({ rotina: r, due, log: achar(r, due), arrastada: false });
+    lista.push({ rotina: r, due, log, arrastada: false });
   });
   rotinas.forEach((r) => {
     if (r.recorrencia !== 'dias_da_semana' || noDia.has(r.id) || !r.ativa || r.deleted_at) return;
@@ -401,15 +410,34 @@ function chips(alvo, opcoes, selecionado, aoEscolher) {
  * Folha que sobe de baixo, para formularios. No celular isso funciona melhor que uma tela nova:
  * o fundo continua visivel, e fechar e um toque fora ou no X.
  */
+let folhaTimer = null;
 function abrirFolha(titulo, construir) {
+  clearTimeout(folhaTimer);
   $('#folha-titulo').textContent = titulo;
   const c = $('#folha-conteudo');
   c.innerHTML = '';
   construir(c);
-  $('#folha').classList.remove('hidden');
+  const f = $('#folha');
+  f.style.removeProperty('--arrasto');
+  $('#folha-corpo').scrollTop = 0;
+  const jaAberta = f.classList.contains('aberta');
+  f.classList.remove('hidden');
+  // sobe de baixo: um quadro com ela fora da tela, depois a transicao
+  if (!jaAberta) { void f.offsetHeight; requestAnimationFrame(() => f.classList.add('aberta')); }
   folhaMudou(true);
 }
-function fecharFolha() { $('#folha').classList.add('hidden'); folhaMudou(false); }
+function fecharFolha() {
+  const f = $('#folha');
+  if (f.classList.contains('hidden')) return;
+  f.classList.remove('aberta', 'arrastando');
+  f.style.removeProperty('--arrasto');
+  // some de verdade depois de descer; enquanto isso ja nao recebe toque
+  f.classList.add('hidden');
+  f.classList.add('descendo');
+  clearTimeout(folhaTimer);
+  folhaTimer = setTimeout(() => f.classList.remove('descendo'), 380);
+  folhaMudou(false);
+}
 
 function hhmm(ms) {
   const d = new Date(ms);
@@ -466,7 +494,9 @@ function desenharParams() {
     c.onclick = () => folhaMedir(p);
 
     const topo = el('div', 'topo');
-    topo.appendChild(el('span', 'eyebrow', ROTULOS[p]));
+    const rot = el('span', 'eyebrow', SIGLAS[p]);
+    rot.title = ROTULOS[p];
+    topo.appendChild(rot);
     topo.appendChild(el('span', 'espaco'));
     // a zona vira pilula tingida, no lugar do pontinho que so quem sabia entendia
     topo.appendChild(pilula(ROTULO_ZONA[st], ZONA[st]));
@@ -561,6 +591,9 @@ function desenharHoje() {
   }
   const porId = {};
   dados.produtos.forEach((p) => { porId[p.id] = p; });
+  // o que falta fica em cima; o que ja foi feito desce para o fim, para nao precisar rolar atras
+  const fechado = (o) => (estado(o) === 'feito' || estado(o) === 'pulado' ? 1 : 0);
+  lista.sort((a, b) => fechado(a) - fechado(b) || a.due - b.due);
 
   lista.forEach((o) => {
     const st = estado(o);
@@ -572,7 +605,7 @@ function desenharHoje() {
     item.dataset.k = `${o.rotina.id}|${o.due}`;
     item.dataset.st = resolvido ? st : 'aberto';
     const [ic, cor] = areaDaRotina(o.rotina.tipo);
-    item.appendChild(selo(ic, resolvido ? '#5B6573' : cor));
+    item.appendChild(selo(ic, resolvido ? '#7F91AD' : cor));
 
     // Numa tela de 390 px nao cabe icone, coluna de hora, titulo, selo e botao: o titulo quebrava
     // em duas linhas. A hora e o estado descem para a linha de baixo, que ja existe.
@@ -592,27 +625,39 @@ function desenharHoje() {
       const medidos = medidosHoje();
       const falta = pedidosPeloTeste(o.rotina.titulo).filter((p) => !medidos.has(p));
       partes.push(falta.length ? `falta medir: ${falta.map((p) => ROTULOS[p]).join(', ')}` : 'tudo medido');
-    } else if (o.rotina.instrucao) partes.push(o.rotina.instrucao);
-    corpo.appendChild(el('div', 'sub', partes.join(' · ')));
+    }
+    if (partes.length) corpo.appendChild(el('div', 'sub', partes.join(' · ')));
+    // a instrucao inteira (as vezes 4 linhas) so aparece ao tocar na tarefa
+    const instr = o.rotina.instrucao && o.rotina.instrucao.trim();
+    if (instr) {
+      item.classList.add('abre-detalhe');
+      item.addEventListener('click', (ev) => {
+        if (ev.target.closest('button')) return;
+        const d = item.querySelector('.detalhe');
+        if (d) { d.remove(); return; }
+        corpo.appendChild(el('div', 'detalhe', instr));
+      });
+    }
     // o estado sai do texto e vira pilula
     if (st === 'feito') corpo.appendChild(pilula(passado && o.log && o.log.feito_em ? `feito ${ddmm(new Date(o.log.feito_em).getTime())} ${hhmm(new Date(o.log.feito_em).getTime())}` : 'feito', ZONA.ideal));
-    else if (st === 'pulado') corpo.appendChild(foiAdiada(o.log) ? pilula(o.log.observacao.replace(ADIADA_PARA, 'adiada p/'), AREA.tpa) : pilula('pulado', '#8B95A3'));
+    else if (st === 'pulado') corpo.appendChild(foiAdiada(o.log) ? pilula(o.log.observacao.replace(ADIADA_PARA, 'adiada p/'), AREA.tpa) : pilula('pulado', '#A7B6CC'));
     else if (passado) corpo.appendChild(pilula('não foi feito', ZONA.atencao));
-    else if (futuro) corpo.appendChild(pilula('previsto', '#8B95A3'));
-    else if (o.arrastada) corpo.appendChild(pilula(`atrasada desde ${ddmm(o.due)}`, ZONA.atencao));
-    else if (atrasada) corpo.appendChild(pilula('atrasada', ZONA.atencao));
+    else if (futuro) corpo.appendChild(pilula('previsto', '#A7B6CC'));
+    // pendente continua avisando, mas sem cara de cobranca: diz desde quando, em tom neutro
+    else if (o.arrastada) corpo.appendChild(pilula(`desde ${ddmm(o.due)}`, '#B2A3FF'));
+    else if (atrasada) corpo.appendChild(pilula(semHora ? 'desde ontem' : `desde ${hhmm(o.due)}`, '#B2A3FF'));
     item.appendChild(corpo);
 
     // Dia passado tambem tem botao: o caso comum e ter feito e esquecido de marcar. No futuro
     // nao, porque marcar como feito algo que ainda nao aconteceu e inventar registro.
     if (!resolvido) {
       const acoes = el('div', 'acoes-rotina');
-      const b = el('button', 'mini', passado ? 'Fiz' : 'Feito');
+      const b = el('button', 'mini feito-btn', passado ? 'Fiz' : 'Feito');
       b.onclick = () => marcar(o, 'feito', passado);
       if (!futuro) acoes.appendChild(b);
-      // adiar para qualquer dia e hora (e pular, la dentro): quem nao vai fazer agora joga para
-      // quando der, em vez de deixar atrasada
-      const ad = el('button', 'mini ghost', 'Adiar');
+      // tres pontinhos: Adiar e Pular. Um toque, sem segurar (no tablet a mao esta molhada)
+      const ad = el('button', 'mini mais-btn', '•••');
+      ad.setAttribute('aria-label', 'Adiar ou pular');
       ad.setAttribute('aria-haspopup', 'menu');
       ad.onclick = () => menuAdiar(ad, o);
       acoes.appendChild(ad);
@@ -867,8 +912,8 @@ function desenharTudo() {
   desenharCabecalho();
   desenharParams();
   desenharHoje();
-  desenharCalPainel();
-  desenharResumo();
+  desenharAlim();
+  desenharIaUltima();
   desenharRegistrar();
   // as outras abas vivem nos proprios arquivos (graficos.js, financas.js, relatorios.js)
   desenharGraficos();
@@ -913,7 +958,10 @@ function abrirAba(nome) {
     $(`#aba-${a}`).classList.toggle('hidden', a !== nome);
   });
   document.querySelectorAll('#abas button').forEach((b) => b.classList.toggle('ativo', b.dataset.aba === nome));
+  // telas da gaveta nao tem botao na barra: a pilula some
+  $('#pilula').style.opacity = document.querySelector('#abas button.ativo') ? '' : '0';
   moverPilula();
+  if (typeof pintarGaveta === 'function') pintarGaveta();
   window.scrollTo(0, 0);
 }
 
@@ -962,10 +1010,22 @@ function ligar() {
     const nome = b.dataset.aba;
     const rotulo = b.textContent;
     b.textContent = '';
-    b.appendChild(icone(nome, 'currentColor', 21));
+    if (nome === 'registrar') {
+      // o do meio e o botao grande: registrar e o que mais se faz no app
+      const bola = el('span', 'registrar-bola');
+      bola.appendChild(icone('registrar', 'currentColor', 26));
+      b.appendChild(bola);
+    } else b.appendChild(icone(nome, 'currentColor', 21));
     b.appendChild(el('span', null, rotulo));
-    b.onclick = () => abrirAba(nome);
+    b.onclick = () => { fecharGaveta(); abrirAba(nome); };
   });
+  ligarGaveta();
+  $('#compartilhar-params').prepend(icone('compartilhar', 'currentColor', 15));
+  $('#compartilhar-params').onclick = compartilharParams;
+  ligarArrastoDaFolha();
+  // o topo encolhe quando a pagina rola
+  const cab = document.querySelector('header');
+  window.addEventListener('scroll', () => cab.classList.toggle('rolou', window.scrollY > 24), { passive: true });
   $('#recarregar').appendChild(icone('recarregar', 'currentColor', 20));
   $('#recarregar').textContent = '';
   $('#recarregar').onclick = async () => { ocupado(true); try { await recarregar(); toast('Atualizado.'); } catch (e) { toast(e.message, true); } finally { ocupado(false); } };

@@ -248,7 +248,7 @@ fun GlowIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color
             drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(color.copy(alpha = if (strong) 0.38f else 0.22f), Color.Transparent)), radius = this.size.minDimension / 2)
         }
         val shape = RoundedCornerShape(size * 0.3f)
-        Box(Modifier.size(size).clip(shape).background(Color(0xFF0B0E13).copy(alpha = 0.6f)).border(1.2.dp, color.copy(alpha = if (strong) 1f else 0.75f), shape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(shape).background(Color(0xFF061224).copy(alpha = 0.6f)).border(1.2.dp, color.copy(alpha = if (strong) 1f else 0.75f), shape), contentAlignment = Alignment.Center) {
             androidx.compose.material3.Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(size * 0.56f))
         }
     }

@@ -39,9 +39,15 @@ function rotDose(r) {
   return q == null ? `${p.nome}: sem dose` : `${(Math.round(q * 100) / 100).toString().replace('.', ',')} ${p.dose_unidade || ''}`.trim();
 }
 
+// Rotinas e Agenda viraram uma tela so: a lista (ligar, desligar, editar) e o calendario.
+let rotVista = 'lista';
 function desenharRotinas(caixa) {
+  const seg = el('div');
+  segmentado(seg, [['lista', 'Lista'], ['calendario', 'Calendário']], rotVista, (v) => { rotVista = v; desenharMais(); });
+  caixa.appendChild(seg);
+  if (rotVista === 'calendario') { desenharAgenda(caixa); return; }
   const topo = el('div', 'linha-botoes');
-  const novo = el('button', 'primary', 'Nova rotina');
+  const novo = el('button', 'primary fab', 'Nova rotina');
   novo.onclick = () => folhaRotina(null);
   topo.appendChild(novo);
   caixa.appendChild(topo);
@@ -248,13 +254,13 @@ async function folhaHistoricoRotina(r) {
     c.appendChild(el('div', 'sub', `${f} feita${f === 1 ? '' : 's'}, ${p} pulada${p === 1 ? '' : 's'} em ${logs.length} registro${logs.length === 1 ? '' : 's'}.`));
     if (!logs.length) c.appendChild(el('div', 'vazio', 'Nenhum registro ainda.'));
     const rot = { feito: 'feita', pulado: 'pulada', adiado: 'adiada' };
-    const cor = { feito: ZONA.ideal, pulado: '#8B95A3', adiado: AREA.tpa };
+    const cor = { feito: ZONA.ideal, pulado: '#A7B6CC', adiado: AREA.tpa };
     logs.forEach((l) => {
       const lin = el('div', 'medicao');
       const prev = new Date(l.previsto_para).getTime();
       lin.appendChild(el('span', 'medicao-data', `${rotDia(prev)}${r.com_horario === false ? '' : ` ${hhmm(prev)}`}`));
       lin.appendChild(el('span', 'medicao-valor fino', l.feito_em ? `feita ${rotDia(new Date(l.feito_em).getTime())} ${hhmm(new Date(l.feito_em).getTime())}` : ''));
-      lin.appendChild(foiAdiada(l) ? pilula('adiada', AREA.tpa) : pilula(rot[l.status] || l.status, cor[l.status] || '#8B95A3'));
+      lin.appendChild(foiAdiada(l) ? pilula('adiada', AREA.tpa) : pilula(rot[l.status] || l.status, cor[l.status] || '#A7B6CC'));
       c.appendChild(lin);
     });
     const volta = el('button', null, 'Voltar para a rotina');

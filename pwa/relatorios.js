@@ -10,21 +10,24 @@
 let avisosTexto = '...';
 const M_CORES = {
   agenda: AREA.painel, aquario: AREA.animal, jornal: AREA.jornal, relatorio: AREA.relatorio, equipamentos: AREA.equip, produtos: AREA.dose,
-  sal: AREA.calc, avisos: AREA.ajustes, relogios: AREA.tpa, rotinas: AREA.painel, saude: AREA.saude, ajustes: AREA.ajustes,
+  sal: AREA.calc, avisos: AREA.ajustes, relogios: AREA.tpa, rotinas: AREA.painel, saude: AREA.saude, ajustes: AREA.ajustes, ia: '#B2A3FF',
 };
+/** Rotinas ligadas de verdade: a de uma vez so ja feita ou pulada nao conta (estava dando 20 com 9 na tela). */
+const rotinasLigadas = () => { const f = dados.unicasFeitas || {}; return dados.rotinas.filter((r) => !f[r.id]).length; };
 const M_ITENS = [
-  ['agenda', 'Agenda', 'painel', () => 'calendário e próximos dias'],
   ['jornal', 'Jornal', 'nota', () => 'ver, corrigir e apagar registros'],
   ['aquario', 'Aquário', 'animal', () => { const n = dados.habitantes.filter((h) => h.status === 'ativo').reduce((a, h) => a + (h.quantidade || 0), 0); return `${n} habitante${n === 1 ? '' : 's'}`; }],
   ['saude', 'Saúde e quarentena', 'saude', () => { const n = dados.casos.filter((c) => !c.fechado_em).length; return n ? `${n} caso${n === 1 ? '' : 's'} em aberto` : 'nenhum caso aberto'; }],
-  ['rotinas', 'Rotinas', 'painel', () => `${dados.rotinas.length} ligadas`],
+  ['rotinas', 'Rotinas', 'rotinas', () => `${rotinasLigadas()} ligadas · lista e calendário`],
   ['produtos', 'Produtos', 'dose', () => `${dados.produtos.length} na lista`],
   ['equipamentos', 'Equipamentos', 'manutencao', () => `${dados.equipamentos.filter((e) => e.ativo).length} em uso`],
   ['sal', 'Calculadoras', 'tpa', () => 'sal, correção e All-For-Reef'],
   ['relogios', 'Alarmes e timers', 'timer', () => 'tocam no tablet'],
-  ['avisos', 'Avisos no iPhone', 'alerta', () => avisosTexto],
-  ['ajustes', 'Ajustes', 'manutencao', () => 'faixas, volume e exportar'],
+  ['ia', 'Assistente', 'ia', () => 'pergunte sobre o aquário'],
+  ['ajustes', 'Ajustes', 'ajustes', () => 'faixas, avisos, volume e exportar'],
 ];
+// titulos das telas que nao estao no menu (atalhos antigos continuam abrindo)
+const M_TITULOS_EXTRA = { agenda: 'Rotinas', avisos: 'Avisos no iPhone' };
 
 const R_NIVEIS = [['ultimo', 'Último registro'], ['resumido', 'Resumido'], ['medio', 'Médio'], ['completo', 'Completo']];
 const R_ULTIMO = [['params', 'Último teste'], ['feito', 'Última TPA'], ['produtos', 'Últimas doses']];
@@ -65,11 +68,10 @@ function desenharMais() {
     caixa.appendChild(g);
     return;
   }
-  const volta = el('button', 'voltar-mais', '‹ Mais');
-  volta.onclick = () => { mAba = null; desenharMais(); };
-  topo.appendChild(volta);
-  topo.appendChild(el('h2', 'titulo-mais', (M_ITENS.find((i) => i[0] === mAba) || [, ''])[1]));
-  if (mAba === 'agenda') desenharAgenda(caixa);
+  // sem "voltar": o menu agora e a gaveta, que abre pelo botao do topo de qualquer tela
+  topo.appendChild(el('h2', 'titulo-mais', (M_ITENS.find((i) => i[0] === mAba) || [, M_TITULOS_EXTRA[mAba] || ''])[1]));
+  if (mAba === 'agenda') { rotVista = 'calendario'; mAba = 'rotinas'; desenharRotinas(caixa); }
+  else if (mAba === 'ia') desenharAssistente(caixa);
   else if (mAba === 'jornal') oJornal(caixa);
   else if (mAba === 'aquario') desenharAquario(caixa);
   else if (mAba === 'equipamentos') desenharEquipamentos(caixa);

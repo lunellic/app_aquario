@@ -10,7 +10,7 @@
 
 const NOTA_TIPOS = [['observacao', 'Observação'], ['problema', 'Problema'], ['equipamento', 'Equipamento'], ['alimentacao', 'Alimentação'], ['outro', 'Outro']];
 const TPA_METODOS = ['Balde', 'Bomba', 'Sifão', 'Gotejamento'];
-const R_ABAS = [['teste', 'Teste'], ['tpa', 'TPA'], ['dose', 'Dose'], ['nota', 'Nota'], ['animal', 'Animal']];
+const R_ABAS = [['teste', 'Teste'], ['tpa', 'TPA'], ['alimentar', 'Comida'], ['dose', 'Dose'], ['nota', 'Nota'], ['animal', 'Animal']];
 let rBuscaAnimal = ''; // o que esta digitado na busca de animais da aba Registrar
 
 let rAba = 'teste';
@@ -118,14 +118,20 @@ function botaoApagar(c, rotulo, tabela, id) {
 function formTeste(c, aoSalvar) {
   const campos = el('div', 'campos');
   const entradas = {};
+  const roletas = {};
   PARAMS.forEach((p) => {
-    const l = el('label');
-    l.appendChild(el('span', null, `${ROTULOS[p]}${UNIDADES[p] ? ` (${UNIDADES[p]})` : ''}`));
+    const l = el('label', 'com-roleta');
+    l.appendChild(el('span', null, `${SIGLAS[p]}${UNIDADES[p] ? ` (${UNIDADES[p]})` : ''}`));
     const i = document.createElement('input');
     i.type = 'text';
     i.inputMode = 'decimal';
     i.id = `teste-${p}`;
     l.appendChild(i);
+    // roleta no lugar de digitar, como no tablet: comeca no ultimo valor, apagada; girar marca
+    const u = ultimas(p)[0];
+    const r = roletaDoParametro(p, i, u ? Number(u.valor) : null);
+    l.appendChild(r.el);
+    roletas[p] = r;
     campos.appendChild(l);
     entradas[p] = i;
   });
@@ -139,7 +145,7 @@ function formTeste(c, aoSalvar) {
     chips(chipsKit, [['kh', 'Guia KH'], ['ca', 'Cálcio'], ['mg', 'Magnésio'], ['no3', 'NO3'], ['po4', 'PO4']], kitAtual, (v) => { kitAtual = v; pintaGuia(); });
     corpo.innerHTML = '';
     const caDigitado = numero(entradas.ca.value);
-    guiaKit(corpo, kitAtual, caDigitado != null ? caDigitado : ultimoCalcio(), (v) => { entradas[kitAtual].value = String(v).replace('.', ','); });
+    guiaKit(corpo, kitAtual, caDigitado != null ? caDigitado : ultimoCalcio(), (v) => { roletas[kitAtual].ir(v); entradas[kitAtual].value = String(v).replace('.', ','); });
   };
   guias.appendChild(chipsKit);
   guias.appendChild(corpo);
@@ -169,7 +175,7 @@ function formTeste(c, aoSalvar) {
     let fechou = 0;
     const ok = await gravar(async () => { await inserir('water_tests', linhas); await recarregar(); fechou = await fecharTestesFeitos(); }, `${n} ${n > 1 ? 'medições salvas' : 'medição salva'}.`);
     if (ok && fechou) toast(`${n} ${n > 1 ? 'medições salvas' : 'medição salva'}. Kit de testes de hoje marcado como feito.`);
-    if (ok) aoSalvar();
+    if (ok) { aoSalvar(); iaAposTeste(); }
   };
   c.appendChild(s);
 
@@ -395,6 +401,7 @@ function desenharRegistrar(forcar) {
   else if (rAba === 'tpa') f = formTpa(card, null, refazer);
   else if (rAba === 'dose') f = formDose(card, null, refazer);
   else if (rAba === 'nota') f = formNota(card, null, refazer);
+  else if (rAba === 'alimentar') { card.classList.remove('card'); cartaoAlimentacao(card); f = { atualizar: () => { card.innerHTML = ''; cartaoAlimentacao(card); } }; }
   else { formHabitante(card, null, refazer); f = { atualizar: () => {} }; }
   caixa.appendChild(card);
   // Embaixo do formulario: os ultimos registros daquele tipo (tocar corrige) ou, na aba Animal,
@@ -405,7 +412,7 @@ function desenharRegistrar(forcar) {
   const embaixo = () => {
     ult.innerHTML = '';
     if (rAba === 'animal') { animaisParaMudar(ult); return; }
-    const itens = itensDoJornal().filter((i) => i.tipo === rAba).slice(0, 6);
+    const itens = rAba === 'alimentar' ? itensDoJornal().filter((i) => i.alim).slice(0, 6) : itensDoJornal().filter((i) => i.tipo === rAba && !i.alim).slice(0, 6);
     if (itens.length) {
       ult.appendChild(el('h3', null, 'Últimos · toque para corrigir'));
       ult.appendChild(listaDoJornal(itens));
@@ -479,7 +486,8 @@ function itensDoJornal() {
   }));
   dados.notas.forEach((n) => itens.push({
     tipo: 'nota', tab: 'events', id: n.id, em: new Date(n.ocorrido_em).getTime(), titulo: n.texto || 'Nota',
-    sub: rotuloDe(NOTA_TIPOS, n.tipo).toLowerCase(), cor: AREA.jornal, ic: 'nota', abrir: () => folhaNota(n),
+    alim: n.tipo === 'alimentacao',
+    sub: rotuloDe(NOTA_TIPOS, n.tipo).toLowerCase(), cor: n.tipo === 'alimentacao' ? AREA.animal : AREA.jornal, ic: n.tipo === 'alimentacao' ? 'alimentar' : 'nota', abrir: () => folhaNota(n),
   }));
   dados.financas.forEach((e) => itens.push({
     tipo: 'financas', tab: 'finance_entries', id: e.id, em: new Date(e.lancado_em).getTime(),

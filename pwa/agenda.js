@@ -81,6 +81,7 @@ function desenharAgenda(caixa) {
     d.setDate(inicio.getDate() + i);
     const foraDoMes = d.getMonth() !== agMes.getMonth();
     const cel = el('button', `mes-dia${foraDoMes ? ' fora' : ''}${mesmoDia(d, agDia) ? ' escolhido' : ''}${mesmoDia(d, hoje) ? ' hoje' : ''}`);
+    cel.dataset.dia = chaveDia(d);
     cel.appendChild(el('span', 'mes-num', String(d.getDate())));
     const pontos = el('span', 'mes-pontos');
     const tipos = [...new Set(agendaDoDia(d).map((o) => o.rotina.tipo))].slice(0, 4);
@@ -106,7 +107,7 @@ function desenharAgenda(caixa) {
   itens.forEach((o) => lista.appendChild(linhaDoDia(o)));
   caixa.appendChild(lista);
 
-  const b = el('button', 'primary cheio', 'Marcar atividade neste dia');
+  const b = el('button', 'primary fab', 'Marcar atividade neste dia');
   b.onclick = () => folhaAtividade(agDia);
   caixa.appendChild(b);
 
@@ -202,7 +203,7 @@ function linhaDoDia(o) {
   const resolvido = st === 'feito' || st === 'pulado';
   const i = el('div', 'item clicavel');
   const [ic, cor] = areaDaRotina(o.rotina.tipo);
-  i.appendChild(selo(ic, resolvido ? '#5B6573' : cor, 30));
+  i.appendChild(selo(ic, resolvido ? '#7F91AD' : cor, 30));
   const c = el('div', 'corpo');
   c.appendChild(el('div', `titulo${resolvido ? ' feito' : ''}`, o.rotina.titulo));
   const partes = [o.rotina.com_horario === false ? 'sem horário' : hhmm(o.due)];

@@ -22,6 +22,9 @@ const EXPORTAVEIS = [
 ];
 
 function desenharAjustes(caixa) {
+  // avisos no iPhone sairam do menu: sao ajuste, nao funcao
+  caixa.appendChild(el('h3', null, 'Avisos no iPhone'));
+  desenharAvisos(caixa);
   // ---- aquario
   caixa.appendChild(el('h3', null, 'Aquário'));
   const t = dados.tanque;

@@ -29,7 +29,8 @@ function relRecorrencia(a) {
 
 async function desenharRelogios(caixa) {
   relCaixa = caixa;
-  if (!caixa.childNodes.length) caixa.appendChild(el('div', 'vazio', 'Carregando…'));
+  // esqueleto no lugar do "Carregando...": a tela ja tem o formato do que vai chegar
+  if (!caixa.childNodes.length) { const e = el('div', 'esq-relogios'); e.style.display = 'grid'; e.style.gap = '10px'; for (let i = 0; i < 4; i++) e.appendChild(el('div', 'esq-linha')); caixa.appendChild(e); }
   let timers = [];
   let alarmes = [];
   let erro = null;

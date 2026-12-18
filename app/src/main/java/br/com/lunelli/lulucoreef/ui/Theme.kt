@@ -33,29 +33,31 @@ import br.com.lunelli.lulucoreef.R
 object Luluco {
     // um unico destaque: violeta actinico
     val Pool = Color(0xFF7B61FF)
-    val PoolText = Color(0xFFA796FF)
+    val PoolText = Color(0xFFB2A3FF)
     val Royal = Color(0xFF4C8DF6)
     // estado
     val Coral = Color(0xFFE8734A)
     val CoralText = Color(0xFFF0A267)
     val Ok = Color(0xFF34C77B)
     val Critical = Color(0xFFE5534B)
-    val Neutral = Color(0xFF6B7684)
+    val Neutral = Color(0xFF8A9CB8)
     // categorias (usadas com parcimonia)
     val Violet = Color(0xFF8B7CF6)
     val Blue = Color(0xFF4C8DF6)
     val Amber = Color(0xFFE5A23C)
     val Pink = Color(0xFFE06C9F)
     val Cyan = Color(0xFF38BDF8)
-    // fundo e superficies: tinta violeta e tres degraus acima
-    val DeepTop = Color(0xFF090A11)
-    val DeepBottom = Color(0xFF090A11)
-    val Navy = Color(0xFF090A11)
-    val Card = Color(0xFF13141E)
-    val CardBorder = Color(0xFF212338)
-    val Solid = Color(0xFF191B28)
-    val SolidHigh = Color(0xFF212433)
-    val Divider = Color(0xFF212338)
+    // fundo e superficies: v1.0 (18/12) azul-marinho de agua funda no lugar do preto-tinta. O tablet
+    // fica embaixo de um aquario azul e violeta; a tela tem que parecer continuacao dele. Os degraus
+    // ficaram mais separados porque na tela do Fire de 2017 os dois cinzas de antes viravam um so.
+    val DeepTop = Color(0xFF0A1C36)
+    val DeepBottom = Color(0xFF050E1C)
+    val Navy = Color(0xFF061224)
+    val Card = Color(0xFF0E203B)
+    val CardBorder = Color(0xFF223A5E)
+    val Solid = Color(0xFF14294A)
+    val SolidHigh = Color(0xFF1C365C)
+    val Divider = Color(0xFF223A5E)
     // cor de cada area (menu e jornal)
     // ------------------------------------------------------------------ areas
     //
@@ -91,7 +93,7 @@ object Luluco {
     val ZoneIdeal = Color(0xFF34C77B)
     val ZoneWarn = Color(0xFFE8A33C)
     val ZoneCrit = Color(0xFFE5534B)
-    val ZoneNone = Color(0xFF5B6573)
+    val ZoneNone = Color(0xFF7F91AD)
 
     /** Versoes de fundo das zonas, para a pilula tingida. */
     fun zoneBg(c: Color) = c.copy(alpha = 0.12f)
@@ -104,9 +106,9 @@ object Luluco {
     val RaioCard = 20.dp
     val RaioVivo = 5.dp
     // texto
-    val Cream = Color(0xFFECEFF3)
-    val TextSoft = Color(0xFF8B95A3)
-    val TextFaint = Color(0xFF5B6573)
+    val Cream = Color(0xFFF1F5FA)
+    val TextSoft = Color(0xFFB0BFD4)
+    val TextFaint = Color(0xFF8A9CB8)
     val Abyss = Navy
     val Deep = Solid
     val DeepHigh = SolidHigh
@@ -140,7 +142,7 @@ private val OceanColors = darkColorScheme(
     onSecondaryContainer = Luluco.Cream,
     tertiary = Luluco.Pool,
     onTertiary = Luluco.Navy,
-    background = Luluco.DeepTop,
+    background = Luluco.Navy,
     onBackground = Luluco.Cream,
     surface = Luluco.Solid,
     onSurface = Luluco.Cream,
@@ -150,11 +152,11 @@ private val OceanColors = darkColorScheme(
     surfaceContainerLow = Luluco.Solid,
     surfaceContainerHigh = Luluco.Solid,
     surfaceContainerHighest = Luluco.SolidHigh,
-    outline = Color(0xFF2C3846),
-    outlineVariant = Color(0xFF1F2833),
+    outline = Color(0xFF2E4A72),
+    outlineVariant = Color(0xFF223A5E),
     error = Luluco.Critical,
     onError = Luluco.Navy,
-    scrim = Color(0xCC05080C),
+    scrim = Color(0xCC020812),
 )
 
 private fun body(size: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(fontFamily = Jakarta, fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.4).sp, letterSpacing = (-0.1).sp, fontFeatureSettings = "tnum")

@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -134,8 +135,8 @@ class SmokeTest {
             // o aviso sai sozinho, e so entao se toca no que estava embaixo dele
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("aviso").fetchSemanticsNodes().isEmpty() }
 
-            // Registrar teste de KH
-            compose.onNodeWithText("Nova medição", ignoreCase = true).performScrollTo().performClick()
+            // Registrar teste de KH (v1.0: o Painel nao tem mais o botao "Nova medicao"; o card abre o teste)
+            compose.onNodeWithTag("card_kh").performScrollTo().performClick()
             // roleta: girar o KH marca o parametro como medido
             compose.onNodeWithTag("roleta_kh").performTouchInput { swipeUp(startY = centerY + 40f, endY = centerY - 40f) }
             compose.waitForIdle()
@@ -146,42 +147,21 @@ class SmokeTest {
             val kh = runBlocking { app.graph.db.waterTests().all().first().first() }
             assertEquals("kh", kh.parametro)
 
-            // Jornal
-            menu("Jornal")
-            compose.onNodeWithText("KH: " + br.com.lunelli.lulucoreef.domain.Params.format("kh", kh.valor) + " dKH", ignoreCase = true).assertIsDisplayed()
-            compose.onNodeWithText("Goni Supreme: 1/4 de colher", ignoreCase = true).assertIsDisplayed()
+            // v1.0: Jornal, Meu Aquario e Saude sairam do menu do tablet (ficam no celular)
+            compose.onNodeWithContentDescription("Menu").performScrollTo().performClick()
+            compose.waitForIdle()
+            assertTrue(compose.onAllNodesWithTag("menu_Jornal").fetchSemanticsNodes().isEmpty())
+            assertTrue(compose.onAllNodesWithTag("menu_Meu Aquário").fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithTag("menu_Painel").performClick()
 
-            // Meu Aquario
-            menu("Meu Aquário")
-            compose.onAllNodesWithText("2x Palhaço", ignoreCase = true).onFirst().assertExists()
-            compose.onAllNodesWithText("CONFIRMAR", ignoreCase = true).onFirst().assertIsDisplayed()
-            compose.onNodeWithText("Duncan", ignoreCase = true).performClick()
-            compose.onNodeWithText("Editar", ignoreCase = true).assertIsDisplayed()
-            compose.onNodeWithText("Gerar ficha (IA)", ignoreCase = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Voltar", ignoreCase = true).performScrollTo().performClick()
+            // Alimentacao: um toque grava no Jornal (events, tipo alimentacao)
+            compose.onNodeWithTag("alimentei").performScrollTo().performClick()
+            compose.waitUntil(10_000) { runBlocking { app.graph.db.events().all().first().any { it.tipo == "alimentacao" && it.texto.startsWith("Alimentei: ") } } }
 
             // Graficos
             menu("Gráficos")
             compose.onNodeWithText("Parâmetros", ignoreCase = true).assertIsDisplayed()
             compose.onNodeWithText("KH (dKH)", ignoreCase = true).assertIsDisplayed()
-
-            // Saude: abre caso e cai na ficha do caso
-            menu("Saúde e quarentena")
-            compose.onNodeWithText("Nova observação ou tratamento", ignoreCase = true).performClick()
-            compose.onNodeWithText("Título (ex.: Duncan fechado)", ignoreCase = true).performTextInput("Duncan fechado")
-            // O teclado fica aberto depois de digitar o titulo e cobre o Salvar: o toque simulado caia
-            // no teclado e o formulario ficava parado (print falha_caso do build 121). O clique vai
-            // pela acao de acessibilidade, que nao depende de onde o botao esta desenhado.
-            compose.onNodeWithText("Salvar", ignoreCase = true).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
-            try {
-                compose.waitUntil(20_000) { compose.onAllNodesWithText("Nova entrada", ignoreCase = true).fetchSemanticsNodes().isNotEmpty() }
-            } catch (e: Throwable) {
-                shot("falha_caso") // o que estava na tela quando a ficha do caso nao apareceu
-                throw e
-            }
-            compose.onNodeWithText("Nova entrada", ignoreCase = true).performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Voltar", ignoreCase = true).performScrollTo().performClick()
-            compose.onNodeWithText("Casos abertos (1)", ignoreCase = true).assertIsDisplayed()
 
             // Rotinas, Equipamentos e Ajustes abrem sem quebrar
             menu("Rotinas")
@@ -381,7 +361,10 @@ class SmokeTest {
             shot("painel")
             // adiar a primeira pendencia para amanha: a vez original fica resolvida como adiada e
             // nasce uma atividade de uma vez so (aqui tem que funcionar de verdade, nao so abrir)
-            compose.onAllNodesWithText("Adiar").onFirst().performScrollTo().performClick()
+            // v1.0: Adiar e Pular moram nos tres pontinhos ao lado do Feito
+            compose.onAllNodesWithContentDescription("Adiar ou pular").onFirst().performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithText("Adiar").performClick()
             compose.waitForIdle()
             shot("adiar")
             compose.onNodeWithText("Amanhã").performClick()
@@ -409,10 +392,10 @@ class SmokeTest {
             shot("menu")
             step { compose.onNodeWithTag("menu_Gráficos").performScrollTo().performClick() }
             shot("graficos")
-            step { menu("Meu Aquário") }
-            shot("aquario")
+            step { compose.onNodeWithTag("alimentacao").performScrollTo() }
+            shot("alimentacao")
             step { menu("Painel") }
-            step { compose.onNodeWithText("Nova medição", ignoreCase = true).performScrollTo().performClick() }
+            step { compose.onNodeWithTag("card_kh").performScrollTo().performClick() }
             shot("teste")
             step { compose.onNodeWithText("Voltar", ignoreCase = true).performScrollTo().performClick() }
             // vitrine entra sozinha depois de 1 minuto sem toque
@@ -428,9 +411,7 @@ class SmokeTest {
             step { compose.onNodeWithText("Salvar", ignoreCase = true).performScrollTo().performClick() }
             step { compose.waitUntil(10_000) { runBlocking { app.graph.db.routines().all().first().any { it.recorrencia == "unica" && it.proximaEm != null } } } }
             step { compose.onAllNodesWithText("Muda de coral", ignoreCase = true).onFirst().performScrollTo().assertIsDisplayed() }
-            step { menu("Relatórios") }
-            step { compose.onNodeWithText("Enviar para meu e-mail", ignoreCase = true).assertIsDisplayed() }
-            shot("relatorios")
+
             app.graph.settings.update { it.copy(vitrineMinutes = 0) }
             step { compose.onRoot().performTouchInput { click(center) } }
             Thread.sleep(800)
@@ -447,11 +428,6 @@ class SmokeTest {
             step { compose.onNodeWithText("Voltar", ignoreCase = true).performClick() }
             step { menu("Calendário") }
             shot("calendario_tela")
-            step { menu("Saúde e quarentena") }
-            shot("saude")
-            step { compose.onNodeWithText("Cobre (Cupramine) + Prazipro", ignoreCase = true).performClick() }
-            shot("quarentena")
-            step { compose.onNodeWithText("Voltar", ignoreCase = true).performClick() }
             step { menu("Equipamentos e produtos") }
             step { compose.onNodeWithText("Produtos", ignoreCase = true).performClick() }
             shot("produtos")

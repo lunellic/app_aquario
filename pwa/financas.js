@@ -130,7 +130,7 @@ function resumoDoCiclo(caixa) {
   numeroGrande(g2, 'Vendas', vendas, vendas > 0 ? 'var(--ok)' : null, null, abrir('vendas'));
   caixa.appendChild(g2);
 
-  const novo = el('button', 'primary cheio', 'Novo lançamento');
+  const novo = el('button', 'primary fab', 'Novo lançamento');
   novo.onclick = () => folhaLancamento(null);
   caixa.appendChild(novo);
 
@@ -222,7 +222,7 @@ function linhaLancamento(e) {
   i.dataset.k = e.id;
   i.dataset.st = quitado ? 'feito' : emAberto(e) ? 'aberto' : '';
   const entrada = e.tipo === 'receita' || e.tipo === 'aporte';
-  i.appendChild(selo(entrada ? 'financas' : 'dose', quitado ? '#5B6573' : entrada ? AREA.financas : AREA.calc, 30));
+  i.appendChild(selo(entrada ? 'financas' : 'dose', quitado ? '#7F91AD' : entrada ? AREA.financas : AREA.calc, 30));
   // data, estado e forma vao todos para a linha de baixo: na largura do iPhone o titulo quebrava
   // em tres linhas quando cada um queria a propria coluna
   const c = el('div', 'corpo');
@@ -520,7 +520,7 @@ function aListaDeCompras(caixa) {
   const abertos = dados.compras.filter((i) => !i.comprado_em);
   const comprados = dados.compras.filter((i) => i.comprado_em).slice(0, 20);
 
-  const novo = el('button', 'primary cheio', 'Novo item');
+  const novo = el('button', 'primary fab', 'Novo item');
   novo.onclick = () => folhaItem(null);
   caixa.appendChild(novo);
 

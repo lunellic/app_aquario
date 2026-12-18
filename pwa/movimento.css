@@ -25,7 +25,7 @@
 #toast.avs.alto { bottom: auto; top: calc(var(--safe-t) + 10px); }
 .av {
   position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 11px; min-height: 50px;
-  padding: 10px 14px; border-radius: 16px; border: 1px solid #34375a; background: #222539; color: var(--creme);
+  padding: 10px 14px; border-radius: 16px; border: 1px solid #2B4469; background: #152A47; color: var(--creme);
   box-shadow: 0 14px 34px rgba(0, 0, 0, .5); line-height: 1.3; transform-origin: 50% 100%;
   transform: translateY(var(--y, 0px)) scale(var(--s, 1)); opacity: var(--o, 1);
   transition: transform .38s cubic-bezier(.22, 1.18, .36, 1), opacity .24s;
@@ -54,7 +54,7 @@ button.chip.trab { clip-path: inset(calc(50% - 4px) 0 round 99px); }
 button.trab.mini, button.trab.av-d { clip-path: inset(calc(50% - 3px) 0 round 99px); }
 button.trab > * { opacity: 0; }
 button.trab::after { content: ''; opacity: 1; position: absolute; inset: 0; background: #C6BBFF; transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .3s; }
-button.primary.trab { background: #2C2750; }
+button.primary.trab { background: #2A2A5A; }
 button.trab:not([style*="--p"])::after, #fio.trab:not([style*="--p"])::after { transform: none; width: 35%; animation: vaivem 1.1s ease-in-out infinite alternate; }
 @keyframes vaivem { from { left: 0; right: 65%; } to { left: 65%; right: 0; } }
 /* o de recarregar e so icone: gira ate chegar */
@@ -92,7 +92,7 @@ nav#abas { z-index: 20; }
 
 /* ---------------------------------------------------------------- menu que nasce do botao */
 #menu {
-  position: fixed; z-index: 50; min-width: 232px; max-width: calc(100vw - 20px); padding: 6px; border-radius: 18px; background: #222539; border: 1px solid #34375a;
+  position: fixed; z-index: 50; min-width: 232px; max-width: calc(100vw - 20px); padding: 6px; border-radius: 18px; background: #152A47; border: 1px solid #2B4469;
   box-shadow: 0 22px 60px rgba(0, 0, 0, .6); opacity: 0; transform: scale(.3); pointer-events: none; transition: transform .19s cubic-bezier(.4, 0, .8, .5), opacity .16s;
 }
 #menu[hidden] { display: none; }
@@ -104,7 +104,7 @@ nav#abas { z-index: 20; }
 #menu button:active { background: rgba(255, 255, 255, .07); }
 #menu small { font-size: 12.5px; font-weight: 400; color: var(--suave); }
 #menu .sep { margin-top: 7px; position: relative; color: var(--suave); }
-#menu .sep::before { content: ''; position: absolute; left: 12px; right: 12px; top: -4px; height: 1px; background: #3b3e62; }
+#menu .sep::before { content: ''; position: absolute; left: 12px; right: 12px; top: -4px; height: 1px; background: #2A4166; }
 
 /* ---------------------------------------------------------------- segurar para apagar */
 .seguro { display: grid; gap: 8px; }
@@ -123,7 +123,7 @@ button.linkado.perigo { color: #F0857F; margin-right: 12px; }
 @media (pointer: coarse) { .desl { touch-action: pan-y; -webkit-user-select: none; user-select: none; } }
 .desl { background: var(--card); z-index: 1; }
 .ds-a { position: absolute; right: 0; z-index: 0; display: flex; overflow: hidden; }
-.ds-a button { flex: 1 1 0; min-width: 0; padding: 0; border-radius: 0; clip-path: none; overflow: hidden; display: grid; place-items: center; font-size: 12px; background: #2A2D44; }
+.ds-a button { flex: 1 1 0; min-width: 0; padding: 0; border-radius: 0; clip-path: none; overflow: hidden; display: grid; place-items: center; font-size: 12px; background: #1C3354; }
 .ds-a button.bom { background: #1E7F4E; color: #fff; }
 .ds-a button.mau { background: #B5362F; color: #fff; }
 .ds-a button > span { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 78px; opacity: clamp(0, (var(--sp, 0) - var(--at, .3)) * 2.4, 1); scale: calc(.8 + .2 * min(1, var(--sp, 0))); }
@@ -185,9 +185,9 @@ main { position: relative; }
 main.abrindo > .aba { visibility: hidden; }
 #esq { position: absolute; inset: 0 16px auto; display: grid; gap: 12px; }
 .esq-b { position: relative; overflow: hidden; border-radius: var(--forma); background: var(--card); border: 1px solid var(--borda); padding: 16px; display: grid; gap: 12px; align-content: start; }
-.esq-b i { display: block; height: 12px; width: 78%; border-radius: 6px; background: #22253a; }
+.esq-b i { display: block; height: 12px; width: 78%; border-radius: 6px; background: #1A2D4A; }
 .esq-b i.c { width: 42%; } .esq-b i.n { height: 28px; width: 56%; border-radius: 9px; }
-.esq-b.s { height: 122px; padding-left: 124px; align-content: center; border-radius: 18px; } .esq-b.s i.o { position: absolute; left: 16px; top: 15px; width: 90px; height: 90px; border-radius: 50%; background: none; border: 7px solid #22253a; }
+.esq-b.s { height: 122px; padding-left: 124px; align-content: center; border-radius: 18px; } .esq-b.s i.o { position: absolute; left: 16px; top: 15px; width: 90px; height: 90px; border-radius: 50%; background: none; border: 7px solid #1A2D4A; }
 .esq-b.p { height: 164px; } .esq-b.n { height: 40px; padding: 0; opacity: .6; } .esq-b.r { height: 74px; grid-template-columns: 34px 1fr; align-items: center; align-content: center; } .esq-b i.q { width: 34px; height: 34px; border-radius: 11px; }
 .esq-b::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .075) 50%, transparent 70%); transform: translateX(-100%); animation: esqP 1.5s ease-in-out infinite; }
 @keyframes esqP { to { transform: translateX(100%); } }

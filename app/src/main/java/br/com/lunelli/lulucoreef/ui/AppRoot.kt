@@ -148,24 +148,24 @@ private class Tab(val screen: Screen, val label: String, val icon: ImageVector, 
 
 private class TabGroup(val title: String?, val tabs: List<Tab>)
 
-/** Menu em grupos curtos para caber sem rolar. */
+/**
+ * Menu em grupos curtos para caber sem rolar. v1.0 (18/12): no tablet ficou so o que o Lucas usa do
+ * lado do aquario. Jornal, Meu Aquario, Saude e quarentena e Relatorios moram no celular (as telas
+ * continuam existindo e abrem por atalho, so sairam do menu).
+ */
 private val groups = listOf(
     TabGroup(null, listOf(
         Tab(Screen.Painel, "Painel", Icons.Outlined.Home, Luluco.AreaPainel),
         Tab(Screen.Registrar, "Registrar", Icons.Outlined.AddCircle, Luluco.AreaTeste),
         Tab(Screen.Calendario(), "Calendário", Icons.Outlined.DateRange, Luluco.AreaTpa),
         Tab(Screen.Rotinas, "Rotinas", Icons.Outlined.Notifications, Luluco.AreaDose),
-        Tab(Screen.Historico, "Jornal", Icons.Outlined.List, Luluco.AreaJornal),
         Tab(Screen.Timers, "Timer e alarmes", Icons.Outlined.Refresh, Luluco.AreaCalc),
     )),
     TabGroup("Aquário", listOf(
-        Tab(Screen.Aquario, "Meu Aquário", Icons.Outlined.Star, Luluco.AreaAnimal),
-        Tab(Screen.Saude, "Saúde e quarentena", Icons.Outlined.FavoriteBorder, Luluco.AreaSaude),
         Tab(Screen.Equipamentos, "Equipamentos e produtos", Icons.Outlined.Build, Luluco.AreaEquip),
     )),
     TabGroup("Análise e contas", listOf(
         Tab(Screen.Graficos, "Gráficos", Icons.Outlined.Info, Luluco.AreaGrafico),
-        Tab(Screen.Relatorios, "Relatórios", Icons.Outlined.Email, Luluco.AreaRelatorio),
         Tab(Screen.Calculadoras, "Calculadoras", Icons.Outlined.Create, Luluco.AreaCalc),
         Tab(Screen.Financas, "Finanças", Icons.Outlined.ShoppingCart, Luluco.AreaFinancas),
     )),
@@ -333,6 +333,14 @@ private fun MainScaffold(vm: MainViewModel, nav: Nav) {
     }
     CompositionLocalProvider(LocalOpenMenu provides { parkFocus(); menuOpen = true }) {
         Box(Modifier.fillMaxSize()) {
+            // agua funda com a luz actinica de cima: estatico (o Fire nao tem folego para animar fundo)
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Luluco.DeepTop, Luluco.Navy, Luluco.DeepBottom))))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(Luluco.Pool.copy(alpha = 0.13f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(260f, -40f), radius = 900f)))
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
+                listOf(Luluco.Royal.copy(alpha = 0.10f), Color.Transparent),
+                center = androidx.compose.ui.geometry.Offset(1500f, 0f), radius = 800f)))
             // o aviso ocupa uma faixa propria embaixo: a lista encolhe e nenhum botao fica escondido atras dele
             Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxWidth().focusRequester(sink).focusable().padding(horizontal = 18.dp, vertical = 14.dp)) { ScreenContent(vm, nav) }
@@ -351,7 +359,7 @@ private fun Drawer(vm: MainViewModel, open: Boolean, current: Screen, onPick: (S
     }
     AnimatedVisibility(open, enter = slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) { -it }, exit = slideOutHorizontally(tween(200)) { -it }) {
         Column(
-            Modifier.width(290.dp).fillMaxHeight().clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(Color(0xFF07090C))
+            Modifier.width(290.dp).fillMaxHeight().clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp)).background(Color(0xFF0A1A33))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .padding(14.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(0.dp),

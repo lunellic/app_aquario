@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- viewport-fit=cover + safe-area no CSS: sem isso o conteudo entra embaixo do notch e da barra de gestos -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B0E13">
+<meta name="theme-color" content="#061224">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -35,6 +35,7 @@
 <!-- app -->
 <div id="app" class="hidden">
   <header>
+    <button id="menu-btn" aria-label="Menu"></button>
     <div>
       <div class="eyebrow" id="hoje-data"></div>
       <h2 id="tanque">Luluco Reef</h2>
@@ -46,16 +47,16 @@
     <!-- painel -->
     <section id="aba-painel" class="aba">
       <div id="saude"></div>
+      <div class="cab-sec"><h3>Parâmetros</h3><button id="compartilhar-params" class="compartilhar">Compartilhar</button></div>
       <div id="params" class="grid"></div>
+      <div id="alim"></div>
+      <div id="ia-ultima"></div>
       <div class="navdia">
         <button id="dia-ant" class="seta" aria-label="Dia anterior">‹</button>
         <button id="dia-rotulo" class="rotulo-dia">Hoje</button>
         <button id="dia-prox" class="seta" aria-label="Próximo dia">›</button>
       </div>
       <div id="hoje" class="lista"></div>
-      <div id="cal-painel"></div>
-      <h3>Últimos registros</h3>
-      <div id="resumo" class="lista"></div>
     </section>
 
     <!-- registrar -->
@@ -94,18 +95,23 @@
 
   <nav id="abas">
     <span id="pilula"></span>
-    <button data-aba="painel" class="ativo">Painel</button>
+    <button data-aba="painel" class="ativo">Início</button>
     <button data-aba="registrar">Registrar</button>
-    <button data-aba="graficos">Relatórios</button>
     <button data-aba="financas">Finanças</button>
-    <button data-aba="mais">Mais</button>
   </nav>
+</div>
+
+<!-- gaveta: tudo que nao esta na barra de baixo -->
+<div id="gaveta" aria-hidden="true">
+  <div id="gaveta-fundo"></div>
+  <nav id="gaveta-corpo" aria-label="Menu"></nav>
 </div>
 
 <!-- folha que sobe de baixo, para formularios -->
 <div id="folha" class="hidden">
   <div id="folha-fundo"></div>
   <div id="folha-corpo">
+    <div class="folha-alca"></div>
     <div class="folha-topo">
       <strong id="folha-titulo"></strong>
       <button class="ghost" id="folha-fechar" aria-label="Fechar">&times;</button>
@@ -135,6 +141,7 @@
 <script src="saude.js"></script>
 <script src="calc.js"></script>
 <script src="ajustes.js"></script>
+<script src="novo.js"></script>
 <script src="movimento.js"></script>
 <script>iniciarApp();</script>
 </body>

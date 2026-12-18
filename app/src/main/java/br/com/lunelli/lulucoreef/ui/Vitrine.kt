@@ -191,11 +191,18 @@ fun VitrineScreen(vm: MainViewModel) {
                   if (alertas.isNotEmpty()) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                       HorizontalDivider(color = Luluco.Divider, thickness = 1.dp)
                       Spacer(Modifier.height(2.dp))
+                      // v1.0: o aviso ganhou destaque (cartao tingido, letra maior) para ler de longe.
+                      // Sem cara de cobranca: e um fato com a cor do estado, nada piscando.
                       alertas.take(2).forEach { a ->
-                          Row(verticalAlignment = Alignment.Top) {
-                              Box(Modifier.padding(top = 5.dp).size(7.dp).clip(CircleShape).background(statusColor(a.severity)))
-                              Spacer(Modifier.width(8.dp))
-                              Text(a.fato, fontSize = 13.sp, lineHeight = 16.sp, color = Luluco.Cream, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                          val cor = statusColor(a.severity)
+                          Row(
+                              Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cor.copy(alpha = 0.13f))
+                                  .border(1.dp, cor.copy(alpha = 0.45f), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp),
+                              verticalAlignment = Alignment.Top,
+                          ) {
+                              Box(Modifier.padding(top = 6.dp).size(9.dp).clip(CircleShape).background(cor))
+                              Spacer(Modifier.width(9.dp))
+                              Text(a.fato, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, color = Luluco.Cream, maxLines = 2, overflow = TextOverflow.Ellipsis)
                           }
                       }
                       val resto = alertas.size - 2

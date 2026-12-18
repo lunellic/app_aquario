@@ -113,10 +113,9 @@ function desenharGrafico(series, dias, mostrarFaixa) {
 
     s.pontos.forEach((q) => {
       const cor = mostrarFaixa && r ? corDaZona(q.v, r) : s.cor;
-      svg.appendChild(svgEl('circle', {
-        cx: x(q.em).toFixed(1), cy: y(q.v).toFixed(1), r: '2.6',
-        fill: q.duvida ? 'var(--fundo)' : cor, stroke: cor, 'stroke-width': '1.4',
-      }));
+      // a bolinha e HTML por cima, e nao circulo no SVG: o SVG e esticado para a largura da tela e
+      // o circulo virava elipse achatada no celular
+      caixa.appendChild(pontoGraf(x(q.em) / L, y(q.v) / A, cor, q.duvida, 7));
       marcados.push({ ...q, p: s.p, cor, xp: x(q.em) / L, yp: y(q.v) / A });
     });
 

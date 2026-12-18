@@ -93,7 +93,7 @@ function desenharAquario(caixa) {
   if (outros) caixa.appendChild(el('div', 'sub', `e mais ${outros} entre invertebrados, anêmonas e algas`));
 
   const topo = el('div', 'linha-botoes');
-  const novo = el('button', 'primary', 'Adicionar habitante');
+  const novo = el('button', 'primary fab', 'Adicionar habitante');
   novo.onclick = () => folhaHabitante(null);
   topo.appendChild(novo);
   caixa.appendChild(topo);
@@ -133,13 +133,13 @@ function habLista(caixa, lista) {
     grupo.forEach((h) => {
       const item = el('div', 'item clicavel');
       item.dataset.k = h.id;
-      item.appendChild(selo('animal', AREA.animal, 30));
+      item.appendChild(seloAnimal(h, 36));
       const c = el('div', 'corpo');
       c.appendChild(el('div', 'titulo', (h.quantidade > 1 ? `${h.quantidade}× ` : '') + h.nome_popular));
       const entrada = porData ? (h.adicionado_em ? `entrou ${dataCurta(h.adicionado_em)}` : 'sem data de entrada') : null;
       const sub = [entrada, h.nome_cientifico, h.categoria && rotuloDe(CATEGORIAS, h.categoria), h.local_no_aquario].filter(Boolean).join(' · ');
       if (sub) c.appendChild(el('div', 'sub', sub));
-      if (h.status !== 'ativo') c.appendChild(pilula(h.status === 'morto' ? `morreu ${dataCurta(h.removido_em)}` : h.status === 'vendido' ? `vendido ${dataCurta(h.removido_em)}` : `saiu ${dataCurta(h.removido_em)}`, '#8B95A3'));
+      if (h.status !== 'ativo') c.appendChild(pilula(h.status === 'morto' ? `morreu ${dataCurta(h.removido_em)}` : h.status === 'vendido' ? `vendido ${dataCurta(h.removido_em)}` : `saiu ${dataCurta(h.removido_em)}`, '#A7B6CC'));
       else if (h.revisar) c.appendChild(pilula('confirmar dados', ZONA.atencao));
       item.appendChild(c);
       item.onclick = () => folhaHabitante(h);
@@ -219,6 +219,7 @@ function folhaHabitante(h) {
     formHabitante(c, h, fecharFolha);
 
     if (!h) return;
+    fotoNaFicha(c, h);
     fichaDoHabitante(c, h);
     // Saida e morte mudam o status e guardam a data: o habitante sai da lista mas fica no
     // historico, como no tablet. Apagar e so para cadastro errado.
@@ -303,7 +304,7 @@ function fichaDoHabitante(c, h) {
 
 function desenharEquipamentos(caixa) {
   const topo = el('div', 'linha-botoes');
-  const novo = el('button', 'primary', 'Adicionar equipamento');
+  const novo = el('button', 'primary fab', 'Adicionar equipamento');
   novo.onclick = () => folhaEquipamento(null);
   topo.appendChild(novo);
   caixa.appendChild(topo);
@@ -355,7 +356,7 @@ function folhaEquipamento(e) {
 
 function desenharProdutos(caixa) {
   const topo = el('div', 'linha-botoes');
-  const novo = el('button', 'primary', 'Adicionar produto');
+  const novo = el('button', 'primary fab', 'Adicionar produto');
   novo.onclick = () => folhaProduto(null);
   topo.appendChild(novo);
   caixa.appendChild(topo);

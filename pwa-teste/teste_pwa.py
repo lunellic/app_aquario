@@ -96,11 +96,18 @@ with sync_playwright() as p:
     pg.route('**/auth/v1/**', rota); pg.route('**/rest/v1/**', rota); pg.route('**/functions/v1/**', rota_fn)
 
     W = lambda ms=450: pg.wait_for_timeout(ms)
-    def aba(n): pg.evaluate('av.g = []; av.l.slice().forEach((a) => avTira(a, true))'); pg.click(f'#abas button[data-aba="{n}"]'); W(250)
+    def aba(n):
+        pg.evaluate('av.g = []; av.l.slice().forEach((a) => avTira(a, true))')
+        if pg.locator(f'#abas button[data-aba="{n}"]').count(): pg.click(f'#abas button[data-aba="{n}"]')
+        else: pg.evaluate(f'irPara("{n}")' if n != 'mais' else 'mAba = null; abrirAba("mais"); desenharMais()')
+        W(250)
+    # v1.0: o menu e a gaveta. Agenda virou a aba Calendario de Rotinas; Avisos foi para Ajustes.
     def mais(nome):
-        aba('mais')
-        if pg.locator('.voltar-mais').count(): pg.click('.voltar-mais'); W(200)
-        pg.locator('.bloco-mais').filter(has=pg.locator('.bloco-nome', has_text=nome)).first.click(); W(350)
+        pg.evaluate('av.g = []; av.l.slice().forEach((a) => avTira(a, true))')
+        alvo = {'Agenda': 'Rotinas', 'Avisos': 'Ajustes'}.get(nome, nome)
+        pg.click('#menu-btn'); W(380)
+        pg.locator('#gaveta .gaveta-item', has_text=alvo).first.click(); W(380)
+        if nome == 'Agenda': pg.click('#mais .seg-item:has-text("Calendário")'); W(250)
     def campo(rotulo, escopo='#folha-conteudo'): return pg.locator(f'{escopo} label.campo:has-text("{rotulo}") input, {escopo} label.campo:has-text("{rotulo}") textarea, {escopo} label.campo:has-text("{rotulo}") select').first
     def toast(): return pg.evaluate("(av.l[0] || av.g[av.g.length - 1] || {txt: ''}).txt")
     def segura(sel):
@@ -267,12 +274,9 @@ with sync_playwright() as p:
     pg.click('#mais .chip:has-text("Tudo")'); W(200)
     foto('jornal', True)
 
-    sec('Painel: ultimos registros abrem para corrigir')
+    sec('Painel: ultimos registros sairam (ficam so no Jornal)')
     aba('painel')
-    pg.click('#resumo .item:has-text("Última TPA")'); W()
-    ok('Editar TPA' in pg.inner_text('#folha-titulo'), 'ultima TPA do painel nao abre'); fechar()
-    pg.click('#resumo .item:has-text("Última dose")'); W()
-    ok('Editar dose' in pg.inner_text('#folha-titulo'), 'ultima dose do painel nao abre'); fechar()
+    ok(pg.locator('#resumo').count() == 0 and pg.locator('#cal-painel').count() == 0, 'Inicio ainda mostra ultimos registros ou calendario')
 
     sec('Painel: marcar rotina de dosagem como feita')
     antes_l = len(db.vivos('routine_logs')); antes_d = len(db.vivos('dosings'))
@@ -313,8 +317,8 @@ with sync_playwright() as p:
     aba('painel')
     def linha_hoje(nome): return pg.locator('#hoje .item', has_text=nome).first
     nr = len(db.vivos('routines')); nl2 = len(db.vivos('routine_logs'))
-    ok(linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').count() == 1, 'rotina de hoje sem o botao Adiar')
-    linha_hoje('Reef Roids da noite').locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
+    ok(linha_hoje('Reef Roids da noite').locator('button.mais-btn').count() == 1, 'rotina de hoje sem o botao Adiar')
+    linha_hoje('Reef Roids da noite').locator('button.mais-btn').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok('Adiar: Reef Roids da noite' in pg.inner_text('#folha-titulo'), 'folha de adiar nao abriu')
     ok(pg.locator('#folha .chip').all_inner_texts() == ['30 min', '1 hora', 'Amanhã'], 'atalhos de adiar errados: %r' % pg.locator('#folha .chip').all_inner_texts())
     alvo = (HOJE_LOCAL - dt.timedelta(hours=6)).replace(hour=8, minute=15, second=0, microsecond=0) + dt.timedelta(days=3)
@@ -332,7 +336,7 @@ with sync_playwright() as p:
     ok(pg.locator('#hoje .item', has_text='Reef Roids da noite').count() == 1, 'a adiada nao pode aparecer hoje de novo')
     # rotina por intervalo, sem horario: so muda a data, sem registro e sem atividade nova
     nr = len(db.vivos('routines')); nl2 = len(db.vivos('routine_logs'))
-    linha_hoje('Limpar o vidro').locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
+    linha_hoje('Limpar o vidro').locator('button.mais-btn').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok(pg.locator('#folha .chip').all_inner_texts() == ['Amanhã', 'Em 2 dias', 'Em 1 semana'] and pg.get_attribute('#adiar-quando', 'type') == 'date', 'adiar de tarefa sem horario deveria escolher so o dia')
     pg.click('#folha .chip:has-text("Em 2 dias")'); pg.click('#adiar-confirmar'); W(900)
     vd = [r for r in db.t['routines'] if r['id'] == 'r-vidro'][0]
@@ -340,7 +344,7 @@ with sync_playwright() as p:
     ok(local(vd['proxima_em']) == dia2 + ' 19:00' and vd['horario'] == '19:00:00' and len(db.vivos('routines')) == nr and len(db.vivos('routine_logs')) == nl2, 'adiar rotina por intervalo errado: %r' % vd['proxima_em'])
     ok(pg.locator('#hoje .item', has_text='Limpar o vidro').count() == 0, 'rotina por intervalo adiada continua em hoje')
     # pular fica dentro da folha de adiar
-    linha_hoje('Alimentar os peixes').locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
+    linha_hoje('Alimentar os peixes').locator('button.mais-btn').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     pg.click('#folha-conteudo button:has-text("Pular esta vez")'); W(900)
     pl = [l for l in db.vivos('routine_logs') if l['routine_id'] == 'r-alim']
     ok(len(pl) == 1 and pl[0]['status'] == 'pulado' and not pl[0].get('observacao') and not folha_aberta(), 'pular pela folha errado: %r' % pl)
@@ -369,7 +373,7 @@ with sync_playwright() as p:
     ok(local(rot('r-3d')['proxima_em']) == dia_local(3, 20), 'feito a cada 3 dias deveria ir para daqui a 3 dias: %r' % rot('r-3d')['proxima_em'])
     ok([l['status'] for l in db.vivos('routine_logs') if l['routine_id'] == 'r-3d'] == ['feito'], 'feito a cada 3 dias sem o registro')
     ok(cobra_em('r-3d', 1) is None and cobra_em('r-3d', 2) is None and cobra_em('r-3d', 3) == 'aberta', 'a cada 3 dias deveria voltar a cobrar so 3 dias depois: %r' % [cobra_em('r-3d', n) for n in (1, 2, 3)])
-    linha_hoje('Limpar a bomba').locator('button:has-text("Adiar")').click(); W()
+    linha_hoje('Limpar a bomba').locator('button.mais-btn').click(); W()
     pg.click('#menu button:has-text("Pular esta vez")'); W(900)
     ok(local(rot('r-2s')['proxima_em']) == dia_local(14, 18), 'pulado a cada 2 semanas deveria ir para daqui a 14 dias: %r' % rot('r-2s')['proxima_em'])
     ok(cobra_em('r-2s', 13) is None and cobra_em('r-2s', 14) == 'aberta', 'a cada 2 semanas pulada deveria voltar a cobrar em 14 dias')
@@ -387,7 +391,7 @@ with sync_playwright() as p:
 
     sec('Adiar no calendario, nos proximos dias e em dia futuro')
     aba('painel'); pg.click('#dia-prox'); W(300)
-    fut = pg.locator('#hoje .item').filter(has=pg.locator('button:has-text("Adiar")'))
+    fut = pg.locator('#hoje .item').filter(has=pg.locator('button.mais-btn'))
     ok(fut.count() >= 1 and pg.locator('#hoje button:has-text("Feito")').count() == 0, 'dia futuro deveria ter Adiar e nao Feito')
     pg.click('#dia-ant'); W(300)
     mais('Agenda')
@@ -397,10 +401,9 @@ with sync_playwright() as p:
     prox.last.locator('button:has-text("Adiar")').click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok(('Adiar: ' + nome) in pg.inner_text('#folha-titulo'), 'Adiar dos proximos dias nao abriu a folha certa')
     fechar()
-    aba('painel')
-    pg.locator('#cal-painel .mes-dia.hoje + .mes-dia').first.click(); W()  # amanha: hoje ja foi todo resolvido acima
-    ok(pg.locator('#folha .item button:has-text("Adiar")').count() >= 1, 'dia aberto pelo calendario sem Adiar: ' + pg.inner_text('#folha-conteudo')[:200])
-    pg.locator('#folha .item button:has-text("Adiar")').first.click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
+    pg.locator('#mais .mes-dia.hoje + .mes-dia').first.click(); W()  # amanha: hoje ja foi todo resolvido acima
+    ok(pg.locator('#mais .lista').first.locator('.item button:has-text("Adiar")').count() >= 1, 'dia escolhido no calendario sem Adiar')
+    pg.locator('#mais .lista').first.locator('.item button:has-text("Adiar")').first.click(); W(300); pg.click('#menu button:has-text("Outra data")'); W()
     ok(pg.inner_text('#folha-titulo').startswith('Adiar: '), 'Adiar do calendario nao abriu a folha de adiar')
     fechar()
 
@@ -608,7 +611,7 @@ with sync_playwright() as p:
 
     sec('Relatorios: ultimo registro')
     aba('graficos')
-    ok(pg.inner_text('#abas button[data-aba="graficos"]') == 'Relatórios' and pg.is_visible('#rel-caixa') and not pg.is_visible('#g-caixa'), 'aba Relatorios deveria abrir no relatorio')
+    ok(pg.is_visible('#rel-caixa') and not pg.is_visible('#g-caixa'), 'Relatorios deveria abrir no relatorio')
     t = pg.evaluate('rTexto')
     ok('· último registro' in t and '*Último teste* · ' in t and '*Última TPA*' in t and '*Últimas doses*' in t, 'ultimo registro incompleto:\n' + t)
     ok(re.search(r'• KH: \*[\d,]+ dKH\*.* · \d\d:\d\d', t) and re.search(r'• \d\d/\d\d \(\w+\) às \d\d:\d\d · 12 L · água nova a 1,025', t), 'ultimo registro sem hora ou TPA errada:\n' + t)
@@ -622,8 +625,9 @@ with sync_playwright() as p:
     pg.click('#rg-abas .seg-item:has-text("Gráficos")'); W(250)
     ok(pg.is_visible('#g-caixa') and not pg.is_visible('#rel-caixa') and pg.locator('#graficos svg').count() >= 1, 'graficos dentro da aba Relatorios nao aparecem')
     pg.click('#rg-abas .seg-item:has-text("Relatório")'); W(250)
-    aba('mais')
-    ok(pg.locator('.bloco-mais .bloco-nome', has_text=re.compile('^Relatório$')).count() == 0, 'Relatorio deveria ter saido do menu Mais')
+    pg.click('#menu-btn'); W(380)
+    ok(pg.locator('#gaveta .gaveta-item', has_text='Relatórios e gráficos').count() == 1 and pg.locator('#abas button').count() == 3, 'gaveta sem Relatorios ou barra sem 3 itens')
+    pg.click('#gaveta-fundo', position={'x': 370, 'y': 400}); W(380)
 
     sec('Relatorio')
     aba('graficos')
@@ -767,27 +771,27 @@ with sync_playwright() as p:
     pg.locator('#folha-conteudo input[type=text]').first.fill('Jebao'); pg.click('#folha-conteudo button.primary'); W(900)
     ok(len(db.vivos('equipment')) == 2, 'equipamento novo nao gravou: ' + toast())
 
-    sec('Calendario do Painel: ver o dia, adicionar sem horario e editar')
-    aba('painel')
-    ok(pg.locator('#cal-painel .mes-dia').count() in (35, 42), 'calendario do painel nao apareceu')
+    sec('Calendario (Rotinas > Calendario): ver o dia, adicionar sem horario e editar')
+    mais('Agenda')
+    ok(pg.locator('#mais .mes-dia').count() == 42, 'calendario de rotinas nao apareceu')
     amanha = (HOJE_LOCAL + dt.timedelta(days=1))
-    if amanha.month != HOJE_LOCAL.month: pg.click('#cal-painel .nav-mes button:has-text("›")'); W(200)
-    pg.click(f'#cal-painel .mes-dia[data-dia="{amanha.strftime("%Y-%m-%d")}"]'); W()
-    ok(folha_aberta() and amanha.strftime('%-d') in pg.inner_text('#folha-titulo'), 'tocar no dia nao abriu a folha do dia: ' + pg.inner_text('#folha-titulo'))
-    antes = pg.locator('#folha-conteudo .lista .item').count()
-    pg.click('#dia-adicionar'); W()
+    if amanha.month != HOJE_LOCAL.month: pg.click('#mais .nav-mes button:has-text("›")'); W(200)
+    pg.click(f'#mais .mes-dia[data-dia="{amanha.strftime("%Y-%m-%d")}"]'); W()
+    antes = pg.locator('#mais .lista').first.locator('.item').count()
+    pg.click('#mais button.fab:has-text("Marcar atividade")'); W()
     ok(pg.is_visible('#ativ-titulo') and not pg.is_visible('#ativ-hora'), 'atividade nova deveria comecar sem horario')
     pg.fill('#ativ-titulo', 'Limpar a bomba de retorno'); pg.click('#ativ-salvar'); W(900)
     nv = [r for r in db.vivos('routines') if r['titulo'] == 'Limpar a bomba de retorno']
     def local(isoz): return dt.datetime.fromisoformat(isoz.replace('Z', '+00:00')).astimezone(dt.timezone(dt.timedelta(hours=-3)))
     ok(len(nv) == 1 and nv[0]['com_horario'] is False and nv[0]['recorrencia'] == 'unica' and local(nv[0]['proxima_em']).strftime('%Y-%m-%d') == amanha.strftime('%Y-%m-%d'), 'atividade sem horario gravou errado: %r' % nv)
-    ok(folha_aberta() and pg.locator('#folha-conteudo .lista .item').count() == antes + 1 and 'sem horário' in pg.inner_text('#folha-conteudo'), 'depois de salvar deveria voltar para o dia com a atividade nova')
-    pg.locator('#folha-conteudo .lista .item', has_text='Limpar a bomba de retorno').click(); W()
+    fechar()
+    ok('Limpar a bomba de retorno' in pg.inner_text('#mais'), 'atividade nova nao apareceu no dia')
+    pg.locator('#mais .lista').first.locator('.item', has_text='Limpar a bomba de retorno').click(); W()
     ok('Editar rotina' in pg.inner_text('#folha-titulo'), 'tocar na atividade do dia nao abriu a edicao')
     fechar()
-    ok(pg.locator(f'#cal-painel .mes-dia[data-dia="{amanha.strftime("%Y-%m-%d")}"] .mes-ponto').count() >= 1, 'dia com atividade sem ponto no calendario')
+    ok(pg.locator(f'#mais .mes-dia[data-dia="{amanha.strftime("%Y-%m-%d")}"] .mes-ponto').count() >= 1, 'dia com atividade sem ponto no calendario')
     # com horario
-    pg.click(f'#cal-painel .mes-dia[data-dia="{amanha.strftime("%Y-%m-%d")}"]'); W(); pg.click('#dia-adicionar'); W()
+    pg.click('#mais button.fab:has-text("Marcar atividade")'); W()
     pg.fill('#ativ-titulo', 'Comprar ração'); pg.check('#ativ-com-hora'); pg.fill('#ativ-hora', '09:30'); pg.click('#ativ-salvar'); W(900)
     cr = [r for r in db.vivos('routines') if r['titulo'] == 'Comprar ração']
     ok(len(cr) == 1 and cr[0]['com_horario'] is True and cr[0]['horario'] == '09:30' and local(cr[0]['proxima_em']).strftime('%H:%M') == '09:30', 'atividade com horario errada: %r' % cr)

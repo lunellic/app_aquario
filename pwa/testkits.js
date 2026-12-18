@@ -302,21 +302,26 @@ function folhaMedir(p) {
   abrirFolha(`Medir ${ROTULOS[p]}`, (c) => {
     const ult = ultimas(p)[0];
     const i = campo(c, `${ROTULOS[p]}${UNIDADES[p] ? ` (${UNIDADES[p]})` : ''}`, '', 'numero', ult ? `último: ${formatar(p, Number(ult.valor))}` : '');
-    guiaKit(c, p, ultimoCalcio(), (v) => { i.value = String(v).replace('.', ','); });
+    // roleta no lugar de digitar (o campo continua por baixo: e ele que o salvar le)
+    const l = i.closest('label');
+    l.classList.add('com-roleta');
+    const r = roletaDoParametro(p, i, ult ? Number(ult.valor) : null);
+    l.appendChild(r.el);
+    guiaKit(c, p, ultimoCalcio(), (v) => { r.ir(v); i.value = String(v).replace('.', ','); });
     const quando = campoQuando(c, null);
     const obs = campo(c, 'Observação (opcional)', '', 'text');
     const baixa = caixaDuvidosa(c, false);
     const s = el('button', 'primary', 'Salvar');
     s.onclick = async () => {
       let v = numero(i.value);
-      if (v == null || v < 0) { toast('Qual o valor?', true); return; }
+      if (v == null || v < 0) { toast('Gire a roleta até o valor medido.', true); return; }
       if (p === 'salinidade') v = salinidade(v);
       const em = quando.valor();
       if (!em) { toast('Data inválida.', true); return; }
       let fechou = 0;
       const ok = await gravar(async () => { await inserir('water_tests', [{ medido_em: em, parametro: p, valor: v, unidade: UNIDADES[p] || '', kit: KIT_DE[p] || null, baixa_confianca: baixa.checked, observacao: texto(obs) }]); await recarregar(); fechou = await fecharTestesFeitos(); }, `${ROTULOS[p]} salvo.`);
       if (ok && fechou) toast(`${ROTULOS[p]} salvo. Kit de testes de hoje marcado como feito.`);
-      if (ok) fecharFolha();
+      if (ok) { fecharFolha(); iaAposTeste(); }
     };
     c.appendChild(s);
     ultimasMedicoes(c, p);

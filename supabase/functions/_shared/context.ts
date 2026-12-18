@@ -18,6 +18,8 @@ export interface Ctx {
   cases: Row[];
   entries: Row[];
   equipment: Row[];
+  /** Registros do Jornal (notas e alimentacao). */
+  events: Row[];
 }
 
 /** Com o client do usuario o RLS ja filtra; com service role passe userId. Ultimos 90 dias de registros. */
@@ -32,11 +34,11 @@ export async function loadCtx(db: SupabaseClient, userId: string | null, now: nu
   const res = await Promise.all([
     q("tank_config"), q("param_ranges"), q("water_tests", "medido_em"), q("water_changes", "feita_em"), q("products"),
     q("dosings", "dosado_em"), q("routines"), q("routine_logs", "previsto_para"), q("livestock"), q("health_cases"),
-    q("health_entries", "registrado_em"), q("equipment"),
+    q("health_entries", "registrado_em"), q("equipment"), q("events", "ocorrido_em"),
   ]);
   for (const r of res) if (r.error) throw new Error(`banco: ${r.error.message}`);
-  const [tank, ranges, tests, changes, products, dosings, routines, logs, livestock, cases, entries, equipment] = res.map((r) => (r.data ?? []) as Row[]);
-  return { tank: tank[0] ?? null, ranges, tests: tests.filter((t) => !t.baixa_confianca), testsAll: tests, changes, products, dosings, routines, logs, livestock, cases, entries, equipment };
+  const [tank, ranges, tests, changes, products, dosings, routines, logs, livestock, cases, entries, equipment, events] = res.map((r) => (r.data ?? []) as Row[]);
+  return { tank: tank[0] ?? null, ranges, tests: tests.filter((t) => !t.baixa_confianca), testsAll: tests, changes, products, dosings, routines, logs, livestock, cases, entries, equipment, events };
 }
 
 const day = (ts: string) => {
@@ -45,7 +47,7 @@ const day = (ts: string) => {
 };
 
 /** Texto compacto. Para um aquario com meses de dados fica na casa de poucos milhares de tokens. */
-export function summarize(c: Ctx, now: number): string {
+export function summarize(c: Ctx, now: number, opts: { ids?: boolean } = {}): string {
   const vol = Number(c.tank?.volume_dosagem_l ?? 100);
   const out: string[] = [];
   out.push(`AQUÁRIO: ${c.tank?.nome ?? "Luluco Reef"}; marinho LPS dominante; volume de dosagem ${numShort(vol)} L; sal ${c.tank?.sal_atual ?? "não informado"}.` +
@@ -76,8 +78,26 @@ export function summarize(c: Ctx, now: number): string {
   out.push("DOSES REGISTRADAS (30 dias): " + ([...doseCount].map(([id, e]) =>
     `${c.products.find((p) => p.id === id)?.nome ?? "produto"} ${e.n30}x (última ${day(e.last)})`).join("; ") || "nenhuma."));
 
+  // dose por produto, dia a dia: e o que mostra que um produto parou de ser usado ou mudou de ritmo
+  const last30 = c.dosings.filter((d) => now - ms(d.dosado_em) <= 30 * DAY_MS);
+  const perProduct = new Map<string, string[]>();
+  for (const d of last30) perProduct.set(d.product_id, [...(perProduct.get(d.product_id) ?? []), `${day(d.dosado_em).slice(0, 5)} ${numShort(Number(d.quantidade ?? 0))}${d.unidade ?? ""}`]);
+  out.push("DOSES DIA A DIA (30 dias, por produto): " + ([...perProduct].map(([id, l]) =>
+    `${c.products.find((p) => p.id === id)?.nome ?? "produto"}: ${l.join(", ")}`).join(" | ") || "nenhuma."));
+
+  // alimentacao vem do Jornal: "Alimentei: <racao>" com "(mais)" ou "(menos)" quando fugiu do padrao
+  const feeds = (c.events ?? []).filter((e) => e.tipo === "alimentacao" && now - ms(e.ocorrido_em) <= 30 * DAY_MS);
+  const perDay = new Map<string, string[]>();
+  for (const f of feeds) {
+    const k = day(f.ocorrido_em).slice(0, 5);
+    perDay.set(k, [...(perDay.get(k) ?? []), String(f.texto ?? "").replace(/^Alimentei:\s*/, "")]);
+  }
+  out.push("ALIMENTAÇÃO (30 dias; quantidade padrão salvo quando diz mais ou menos): " + ([...perDay].map(([d, l]) => `${d}: ${l.join(" + ")}`).join("; ") || "nenhum registro (começou a registrar agora ou não registra)."));
+  const notes = (c.events ?? []).filter((e) => e.tipo !== "alimentacao" && now - ms(e.ocorrido_em) <= 30 * DAY_MS).slice(-15);
+  if (notes.length) out.push("NOTAS DO JORNAL (30 dias): " + notes.map((e) => `${day(e.ocorrido_em)} [${e.tipo}] ${String(e.texto ?? "").slice(0, 160)}`).join(" | "));
+
   const [done, expected] = compliance(c.routines, c.logs, now, 30);
-  out.push(`ROTINAS ATIVAS: ` + c.routines.filter((r) => r.ativa).map((r) => `${r.titulo} (${r.recorrencia}${r.dias_semana ? " " + r.dias_semana.join(",") : ""}${r.intervalo_n ? " n=" + r.intervalo_n : ""} ${String(r.horario).slice(0, 5)})`).join("; "));
+  out.push(`ROTINAS ATIVAS: ` + c.routines.filter((r) => r.ativa).map((r) => `${opts.ids ? `[id ${r.id}] ` : ""}${r.titulo} (${r.recorrencia}${r.dias_semana ? " " + r.dias_semana.join(",") : ""}${r.intervalo_n ? " n=" + r.intervalo_n : ""} ${String(r.horario).slice(0, 5)})`).join("; "));
   out.push(`CUMPRIMENTO DE ROTINAS (30 dias): ${done} de ${expected} feitas.`);
 
   const active = c.livestock.filter((l) => l.status === "ativo");
