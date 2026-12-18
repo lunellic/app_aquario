@@ -87,7 +87,8 @@ function desenharAquario(caixa) {
   // resumo em mosaico: quantos de cada, contando a quantidade e nao a linha
   const g = el('div', 'grid');
   const soma = (t) => ativos.filter((h) => h.tipo === t).reduce((a, h) => a + (h.quantidade || 0), 0);
-  [['coral', 'Corais'], ['peixe', 'Peixes']].forEach(([t, r]) => g.appendChild(mosaico('animal', AREA.animal, String(soma(t)), null, r)));
+  // cada tipo com o seu desenho e a sua cor (antes os dois tinham a mesma estrela)
+  [['coral', 'Corais', 'lps', '#F0A267'], ['peixe', 'Peixes', 'peixe', '#6AA8FF']].forEach(([t, r, ic, cor]) => g.appendChild(mosaico(ic, cor, String(soma(t)), null, r)));
   caixa.appendChild(g);
   const outros = ativos.filter((h) => !['coral', 'peixe'].includes(h.tipo)).reduce((a, h) => a + (h.quantidade || 0), 0);
   if (outros) caixa.appendChild(el('div', 'sub', `e mais ${outros} entre invertebrados, anêmonas e algas`));

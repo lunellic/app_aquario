@@ -122,7 +122,9 @@ def main():
     # 1. abre e espera o aviso (botao lilas na metade direita, faixa de cima)
     adb("shell", "am", "start", "-n", f"{PKG}/.MainActivity")
     lilas = (167, 150, 255)
-    botao = esperar(lambda: achar_cor(tela(), lilas, 40, (0.70, 0.15, 1.0, 0.65)), 90, 3)
+    # faixa de cima so ate 40% da altura: mais abaixo o link lilas "Alarmes" do timer puxava o centro
+    # para a borda do botao e o toque errava
+    botao = esperar(lambda: achar_cor(tela(), lilas, 40, (0.70, 0.10, 1.0, 0.40)), 90, 3)
     foto("e2e_1_aviso")
     if not botao:
         return falhou("o aviso de versao nova nao apareceu no Painel")

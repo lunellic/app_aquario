@@ -14,6 +14,7 @@
 // ---------------------------------------------------------------- icones novos
 
 Object.assign(ICONES, {
+  certo: 'M5 12.5l4.5 4.5L19 7.5',
   menu: 'M4 7h16M4 12h16M4 17h11',
   rotinas: 'M9.5 6.5h10M9.5 12h10M9.5 17.5h10M4 6.5l1.2 1.2 2.1-2.2M4 12l1.2 1.2 2.1-2.2M4.5 17.5h1.6',
   ajustes: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
@@ -123,6 +124,7 @@ function fecharGaveta() {
 }
 
 function ligarGaveta() {
+  ligarBolhaIa();
   const b = $('#menu-btn');
   b.appendChild(icone('menu', 'currentColor', 22));
   b.onclick = () => ($('#gaveta').classList.contains('aberta') ? fecharGaveta() : abrirGaveta());
@@ -330,6 +332,7 @@ function cartaoAlimentacao(caixa) {
   linha.appendChild(r.el);
   const b = el('button', 'alimentei', 'Alimentei');
   b.id = 'alimentei';
+  b.prepend(icone('certo', 'currentColor', 24));
   b.onclick = () => alimentar(RACOES[r.indice()], alimQtd);
   linha.appendChild(b);
   card.appendChild(linha);
@@ -604,10 +607,10 @@ function desenharAssistente(caixa) {
         const sim = el('button', 'primary', 'Confirmar');
         sim.onclick = async () => {
           ocupado(true);
-          try { await plano[1](); m.feitas = { ...(m.feitas || {}), [j]: 'feito' }; await recarregar(); toast('Feito.'); } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
+          try { await plano[1](); m.feitas = { ...(m.feitas || {}), [j]: 'feito' }; await recarregar(); iaRedesenhar(); toast('Feito.'); } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
         };
         const nao = el('button', null, 'Não');
-        nao.onclick = () => { m.feitas = { ...(m.feitas || {}), [j]: 'recusado' }; desenharMais(); };
+        nao.onclick = () => { m.feitas = { ...(m.feitas || {}), [j]: 'recusado' }; iaRedesenhar(); };
         linha.append(sim, nao);
         cx.appendChild(linha);
       }
@@ -628,7 +631,7 @@ function desenharAssistente(caixa) {
     iaChat.push({ de: 'eu', texto: q });
     t.value = '';
     iaOcupado = true;
-    desenharMais();
+    iaRedesenhar();
     try {
       const historico = iaChat.slice(-10).map((m) => ({ de: m.de, texto: m.texto }));
       const j = await ia('chat', { historico });
@@ -636,8 +639,47 @@ function desenharAssistente(caixa) {
       iaChat.push({ de: 'ia', texto: texto || 'Sem resposta.', propostas });
     } catch (e) {
       iaChat.push({ de: 'ia', texto: semChave(e.message) ? 'O assistente ainda não está ligado: falta a chave da API do Claude (veja o passo a passo que mandei no chat).' : `Não deu para responder: ${e.message}` });
-    } finally { iaOcupado = false; desenharMais(); window.scrollTo(0, document.body.scrollHeight); }
+    } finally { iaOcupado = false; iaRedesenhar(true); }
   };
   ent.append(t, b);
   caixa.appendChild(ent);
+}
+
+
+// ---------------------------------------------------------------- v1.0.1: bolinha do assistente
+/*
+ * Pedido do Lucas: o assistente com acesso facil, numa bolinha no canto como a do Financeiro e a da
+ * Agenda. Ela abre a conversa numa folha que sobe de baixo, em qualquer tela; a tela "Assistente" da
+ * gaveta continua existindo.
+ */
+function assistenteNaFolha() {
+  const f = $('#folha');
+  return f && !f.classList.contains('hidden') && $('#folha-titulo').textContent === 'Assistente';
+}
+function iaRedesenhar(rolarAoFim) {
+  if (assistenteNaFolha()) {
+    const c = $('#folha-conteudo');
+    c.innerHTML = '';
+    desenharAssistente(c);
+    const corpo = $('#folha-corpo');
+    if (rolarAoFim) corpo.scrollTop = corpo.scrollHeight;
+    return;
+  }
+  desenharMais();
+  if (rolarAoFim) window.scrollTo(0, document.body.scrollHeight);
+}
+function abrirAssistente() {
+  abrirFolha('Assistente', desenharAssistente);
+  const corpo = $('#folha-corpo');
+  corpo.scrollTop = corpo.scrollHeight;
+  setTimeout(() => { const t = $('#ia-pergunta'); if (t) t.focus(); }, 350);
+}
+function ligarBolhaIa() {
+  if ($('#ia-bolha')) return;
+  const b = el('button');
+  b.id = 'ia-bolha';
+  b.setAttribute('aria-label', 'Assistente');
+  b.appendChild(icone('ia', 'currentColor', 26));
+  b.onclick = abrirAssistente;
+  document.body.appendChild(b);
 }

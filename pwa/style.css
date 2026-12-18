@@ -838,3 +838,38 @@ button.limpar-roleta { background: none; padding: 2px 4px; font-size: 12px; font
 .roleta.compacta .roleta-un { top: 32px; height: 32px; }
 button.alimentei { min-width: 108px; font-size: 15px; }
 main { padding-bottom: calc(var(--safe-b) + 150px); }
+
+/* ================================================================ v1.0.1 (18/12, noite)
+ * Ajustes vistos no iPhone de verdade.
+ */
+/* Topo fixo, e nao mais sticky: no iPhone o sticky com desfoque abria um vao vazio de uns 120 pt
+ * acima do titulo enquanto a pagina estava no topo. Fixo, ele fica sempre colado no alto e o
+ * conteudo comeca logo abaixo. */
+header { position: fixed; top: 0; left: 0; right: 0; z-index: 15; }
+main { padding-top: calc(var(--safe-t) + 78px); }
+/* Pilula da barra: em vez de uma caixa da largura da metade da tela, uma pilula so em volta do icone */
+#pilula { clip-path: inset(0 24% round 16px); background: rgba(123, 97, 255, 0.16); border: none; box-shadow: none; }
+/* Alimentei tingido, no estilo dos outros botoes: o verde chapado com letra preta parecia outro app */
+button.alimentei {
+  background: rgba(63, 208, 138, 0.14);
+  border: 1.5px solid rgba(63, 208, 138, 0.5);
+  color: #7FE3B0;
+  font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+button.alimentei:active { background: rgba(63, 208, 138, 0.24); }
+/* bolinha do assistente, no canto de baixo, acima da barra */
+#ia-bolha {
+  position: fixed; right: 16px; bottom: calc(var(--safe-b) + 80px); z-index: 18;
+  width: 54px; height: 54px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(155deg, #9078FF, #5B45E0); color: #fff; border: none;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), 0 4px 14px rgba(91, 69, 224, 0.4);
+  transition: transform 0.2s, opacity 0.2s;
+}
+#ia-bolha:active { transform: scale(0.92); }
+#app.hidden ~ #ia-bolha, #folha:not(.hidden) ~ #ia-bolha, body.gaveta-aberta #ia-bolha { opacity: 0; pointer-events: none; transform: scale(0.8); }
+/* o botao de adicionar de cada tela fica a esquerda da bolinha, menor */
+button.fab { right: 80px; padding: 11px 15px 11px 13px; font-size: 14px; border-radius: 16px; }
+/* na folha a caixa de escrever fica colada no pe da folha, e nao acima da barra (que la nao existe) */
+#folha .chat-entrada { bottom: 0; margin-top: 12px; }
+#folha .chat { padding-bottom: 4px; }
