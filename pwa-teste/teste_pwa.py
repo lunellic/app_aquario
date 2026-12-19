@@ -5,12 +5,18 @@ sys.path.insert(0, __import__('os').path.dirname(__import__('os').path.abspath(_
 from fakedb import Banco
 from playwright.sync_api import sync_playwright
 
-AG = dt.datetime.now(dt.timezone.utc)
+# Relogio fixo: o roteiro sempre roda como se fossem 14h de hoje em Brasilia. Antes ele usava a hora
+# real, e depois das 20h (ou de madrugada, quando o dia em UTC ja virou) alguns passos falhavam.
+BRT = dt.timezone(dt.timedelta(hours=-3))
+_REAL = dt.datetime.now(dt.timezone.utc)
+AG = dt.datetime.now(BRT).replace(hour=14, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc)
+import fakedb as _fdb
+_fdb.DESLOCAMENTO = AG - _REAL
 def iso(dias=0, h=None, m=0):
     d = AG - dt.timedelta(days=dias)
     if h is not None: d = d.replace(hour=h, minute=m, second=0, microsecond=0)
     return d.isoformat().replace('+00:00', 'Z')
-HOJE_LOCAL = dt.datetime.now()
+HOJE_LOCAL = AG.astimezone(BRT).replace(tzinfo=None)
 # o dia da agenda vira as 6h
 DOW = ((HOJE_LOCAL - dt.timedelta(hours=6)).weekday()) + 1
 
@@ -41,7 +47,7 @@ db.semear('routines', [
     {'id': 'r-roids', 'titulo': 'Reef Roids da noite', 'tipo': 'dosagem', 'product_id': 'p4', 'recorrencia': 'dias_da_semana', 'dias_semana': [DOW], 'horario': '23:50:00', 'com_horario': True, 'ativa': True, 'instrucao': 'uma pitada'},
     {'id': 'r-vidro', 'titulo': 'Limpar o vidro', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_dias', 'intervalo_n': 3, 'proxima_em': iso(0, 9), 'horario': '19:00:00', 'com_horario': False, 'ativa': True},
     {'id': 'r-alim', 'titulo': 'Alimentar os peixes', 'tipo': 'outro', 'recorrencia': 'diaria', 'horario': '12:00:00', 'com_horario': False, 'ativa': True}])
-db.semear('routines', [{'id': 'r-kit', 'titulo': 'Testes: KH, Ca, Mg, salinidade, NO3 e PO4', 'tipo': 'teste', 'recorrencia': 'unica', 'depois_da_tpa': True, 'horario': '15:00:00', 'com_horario': False, 'proxima_em': dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).replace(hour=15, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z'), 'ativa': True}])
+db.semear('routines', [{'id': 'r-kit', 'titulo': 'Testes: KH, Ca, Mg, salinidade, NO3 e PO4', 'tipo': 'teste', 'recorrencia': 'unica', 'depois_da_tpa': True, 'horario': '15:00:00', 'com_horario': False, 'proxima_em': AG.astimezone(BRT).replace(hour=15, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z'), 'ativa': True}])
 db.semear('routine_logs', [
     {'id': 'lg1', 'routine_id': 'r-carv', 'previsto_para': iso(8, 22), 'status': 'feito', 'feito_em': iso(8, 23)},
     {'id': 'lg2', 'routine_id': 'r-carv', 'previsto_para': iso(36, 22), 'status': 'pulado'},
@@ -76,6 +82,9 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, locale='pt-BR', timezone_id='America/Sao_Paulo', accept_downloads=True,
                         permissions=['clipboard-read', 'clipboard-write'])
     pg = ctx.new_page()
+    # o navegador anda a partir das 14h de hoje, no mesmo relogio do banco de mentira
+    pg.clock.install(time=AG.timestamp())
+    pg.clock.resume()
     pg.set_default_timeout(6000)
     pg.on('pageerror', lambda e: erros.append('pageerror: ' + str(e)))
     pg.on('console', lambda m: erros.append('console: ' + m.text) if m.type == 'error' else None)
@@ -282,14 +291,9 @@ with sync_playwright() as p:
     antes_l = len(db.vivos('routine_logs')); antes_d = len(db.vivos('dosings'))
     it = pg.locator('#hoje .item:has-text("All-For-Reef")').first
     ok(it.count() == 1, 'rotina All-For-Reef nao esta no painel')
-    # depois das 20h a dose de All-For-Reef registrada acima ja marca a rotina das 20h como feita
-    # (comportamento certo); o teste so dependia da hora em que rodava
-    if it.locator('.titulo.feito').count():
-        ok(pg.evaluate('new Date().getHours()') >= 20, 'All-For-Reef aparece feita antes das 20h sem ninguem marcar')
-    else:
-        it.locator('button').first.click(); W(800)
-        ok(len(db.vivos('routine_logs')) == antes_l + 1, 'marcar feito nao gravou o registro da rotina')
-        ok(len(db.vivos('dosings')) == antes_d + 1, 'marcar dosagem feita nao gravou a dose')
+    it.locator('button').first.click(); W(800)
+    ok(len(db.vivos('routine_logs')) == antes_l + 1, 'marcar feito nao gravou o registro da rotina')
+    ok(len(db.vivos('dosings')) == antes_d + 1, 'marcar dosagem feita nao gravou a dose')
 
     sec('NYOS: manual e valor entre duas cores')
     aba('painel')
@@ -363,7 +367,7 @@ with sync_playwright() as p:
 
     sec('Rotina por intervalo: feito e pulado avancam a data')
     def dia_local(n, h, m=0): return ((HOJE_LOCAL - dt.timedelta(hours=6)) + dt.timedelta(days=n)).strftime('%Y-%m-%d') + f' {h:02d}:{m:02d}'
-    hoje9 = dt.datetime.now(dt.timezone(dt.timedelta(hours=-3))).replace(hour=9, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z')
+    hoje9 = AG.astimezone(BRT).replace(hour=9, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc).isoformat().replace('+00:00', 'Z')
     db.semear('routines', [
         {'id': 'r-3d', 'titulo': 'Trocar a meia filtrante', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_dias', 'intervalo_n': 3, 'proxima_em': hoje9, 'horario': '20:00:00', 'com_horario': False, 'ativa': True},
         {'id': 'r-2s', 'titulo': 'Limpar a bomba', 'tipo': 'manutencao', 'recorrencia': 'a_cada_n_semanas', 'intervalo_n': 2, 'proxima_em': hoje9, 'horario': '18:00:00', 'com_horario': False, 'ativa': True},

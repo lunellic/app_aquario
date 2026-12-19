@@ -36,8 +36,11 @@ class Esquema:
 
 E = Esquema()
 
+# o roteiro congela o relogio numa hora fixa do dia (ver teste_pwa.py); o banco anda junto
+DESLOCAMENTO = dt.timedelta(0)
+
 def agora():
-    return dt.datetime.now(dt.timezone.utc).isoformat().replace('+00:00', 'Z')
+    return (dt.datetime.now(dt.timezone.utc) + DESLOCAMENTO).isoformat().replace('+00:00', 'Z')
 
 class Banco:
     def __init__(self):
