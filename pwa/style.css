@@ -998,7 +998,7 @@ button.cl-enviar:active { transform: scale(0.92); }
 
 /* ================================================================ v1.1.2: chat do Cleanerson mais usavel */
 /* pagina de tras parada enquanto a conversa esta aberta */
-html.cl-preso body { position: fixed; left: 0; right: 0; overflow: hidden; }
+html.cl-preso, html.cl-preso body { overflow: hidden; overscroll-behavior: none; }
 /* com o teclado aberto a janela ocupa o espaco acima dele; barra e bolinha saem do caminho */
 html.cl-teclado nav#abas, html.cl-teclado #ia-bolha { visibility: hidden; }
 html.cl-teclado #cl-janela { border-radius: 22px; min-height: 0; animation: none; }
@@ -1048,3 +1048,7 @@ button.cl-j-hist { width: 42px; height: 42px; }
 button.cl-hist-acao { width: 38px; min-height: 38px; padding: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.06); border: none; color: var(--suave); font-size: 17px; }
 /* com o teclado: barra, bolinha e o resto da pagina somem atras da janela */
 html.cl-teclado nav#abas, html.cl-teclado #ia-bolha, html.cl-teclado #cl-balao { display: none !important; }
+
+/* v1.1.4: digitando, a conversa ocupa a tela toda acima do teclado */
+html.cl-teclado #cl-janela { left: 0; right: 0; width: auto; border-radius: 0; border: none; box-shadow: none; transition: none; }
+html.cl-teclado .cl-j-cab { padding-top: calc(var(--safe-t) + 6px); }

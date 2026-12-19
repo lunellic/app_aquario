@@ -746,7 +746,7 @@ function clMontarJanela() {
   window.addEventListener('resize', clAjustarTeclado);
   t.addEventListener('focus', () => { clAjustarTeclado(); setTimeout(clAjustarTeclado, 80); setTimeout(clAjustarTeclado, 400); });
   // teclado fechou: a pagina volta exatamente para onde estava (antes sobrava uma faixa escura embaixo)
-  t.addEventListener('blur', () => { [60, 300].forEach((ms) => setTimeout(() => { clAjustarTeclado(); if (document.documentElement.classList.contains('cl-preso')) window.scrollTo(0, 0); }, ms)); });
+  t.addEventListener('blur', () => { [60, 300].forEach((ms) => setTimeout(clAjustarTeclado, ms)); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && clAberta()) clFechar(); });
   return j;
 }
@@ -769,35 +769,26 @@ function clAjustarTeclado() {
   const teclado = !!foco && /^(TEXTAREA|INPUT)$/.test(foco.tagName) && !!foco.closest('#cl-janela') && matchMedia('(pointer: coarse)').matches;
   document.documentElement.classList.toggle('cl-teclado', !!teclado);
   if (teclado) {
-    const topo = vv.offsetTop + Math.max(clSafeTop, 8) + 4;
-    j.style.top = `${topo}px`;
+    // digitando: a janela vira tela cheia do topo ate o teclado (o topo dela desce o espaco do
+    // relogio do iPhone no CSS), sem nenhuma fresta da pagina de tras aparecendo
+    j.style.top = `${vv.offsetTop}px`;
     j.style.bottom = 'auto';
-    j.style.height = `${vv.height - (topo - vv.offsetTop) - 8}px`;
+    j.style.height = `${vv.height}px`;
   } else {
     j.style.top = ''; j.style.bottom = ''; j.style.height = '';
   }
   const c = $('#cl-corpo'); if (c) c.scrollTop = c.scrollHeight;
 }
 
-// Com a janela aberta a pagina de tras fica parada: nao rola nem sobe com o teclado, e os campos
-// dela saem da navegacao do teclado (as setinhas ^ v do iPhone ficam sem para onde ir).
-let clScrollGuardado = 0;
+// Com a janela aberta a pagina de tras nao rola (overflow) e os campos dela saem da navegacao do
+// teclado (inert). v1.1.4: sem o truque de "body fixo", que no iPhone subia a barra de baixo e
+// deixava uma faixa escura embaixo dela.
 function clPrenderPagina(prender) {
   const app = $('#app');
   const html = document.documentElement;
-  if (prender) {
-    if (html.classList.contains('cl-preso')) return;
-    clScrollGuardado = window.scrollY;
-    html.classList.add('cl-preso');
-    document.body.style.top = `-${clScrollGuardado}px`;
-    if (app) app.inert = true;
-  } else {
-    if (!html.classList.contains('cl-preso')) return;
-    html.classList.remove('cl-preso', 'cl-teclado');
-    document.body.style.top = '';
-    if (app) app.inert = false;
-    window.scrollTo(0, clScrollGuardado);
-  }
+  html.classList.toggle('cl-preso', !!prender);
+  if (!prender) html.classList.remove('cl-teclado');
+  if (app) app.inert = !!prender;
 }
 
 function clAbrir() {

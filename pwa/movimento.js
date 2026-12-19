@@ -227,7 +227,7 @@ let ocN = 0;
 let alvoOc = null; // { el, html } do botao que esta trabalhando
 let ultClique = null;
 let ultT = 0;
-const prog = { feitas: 0, conta: false };
+const prog = { feitas: 0, conta: false, real: 0, t0: 0, tic: null };
 /** De onde partiu a acao, quando o botao tocado some (menu, linha deslizada, segurar). */
 function trabalhaEm(b) { ultClique = b; ultT = Date.now(); }
 
@@ -250,6 +250,13 @@ function ocupado(on) {
     b.setAttribute('aria-busy', 'true');
     alvoOc = b;
     document.body.classList.add('ocupado');
+    // A barra anda sozinha, devagar, enquanto espera (ate ~90%); o progresso real so a empurra
+    // para frente. Antes ela so mexia quando uma leitura terminava e parecia travada.
+    prog.real = 0;
+    prog.t0 = performance.now();
+    clearInterval(prog.tic);
+    prog.tic = setInterval(pintarProgresso, 90);
+    pintarProgresso();
     return;
   }
   ocN = Math.max(0, ocN - 1);
@@ -257,6 +264,8 @@ function ocupado(on) {
   if (grupo && grupo.ops.length) historico.push(grupo);
   grupo = null;
   document.body.classList.remove('ocupado');
+  clearInterval(prog.tic);
+  prog.tic = null;
   const b = alvoOc;
   alvoOc = null;
   if (!b) return;
@@ -274,7 +283,14 @@ function progresso(leitura) {
   if (!alvoOc) return;
   if (leitura) { if (!prog.conta) return; prog.feitas += 1; }
   const ops = grupo ? grupo.ops.length : 0;
-  alvoOc.style.setProperty('--p', Math.min(1, (ops + prog.feitas) / (ops + LEITURAS)).toFixed(3));
+  prog.real = Math.min(1, (ops + prog.feitas) / (ops + LEITURAS));
+  pintarProgresso();
+}
+function pintarProgresso() {
+  if (!alvoOc) return;
+  const t = (performance.now() - prog.t0) / 1000;
+  const sozinha = 0.9 * (1 - Math.exp(-t / 1.6));
+  alvoOc.style.setProperty('--p', Math.max(prog.real, sozinha).toFixed(3));
 }
 const LEITURAS = 16;
 

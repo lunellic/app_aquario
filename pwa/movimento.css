@@ -53,7 +53,7 @@ button.trab { --p: 0; position: relative; opacity: 1; color: transparent !import
 button.chip.trab { clip-path: inset(calc(50% - 4px) 0 round 99px); }
 button.trab.mini, button.trab.av-d { clip-path: inset(calc(50% - 3px) 0 round 99px); }
 button.trab > * { opacity: 0; }
-button.trab::after { content: ''; opacity: 1; position: absolute; inset: 0; background: #C6BBFF; transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .3s; }
+button.trab::after { content: ''; opacity: 1; position: absolute; inset: 0; background: #C6BBFF; transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .12s linear; }
 button.primary.trab { background: #2A2A5A; }
 button.trab:not([style*="--p"])::after, #fio.trab:not([style*="--p"])::after { transform: none; width: 35%; animation: vaivem 1.1s ease-in-out infinite alternate; }
 @keyframes vaivem { from { left: 0; right: 65%; } to { left: 65%; right: 0; } }
@@ -64,7 +64,7 @@ button.trab:not([style*="--p"])::after, #fio.trab:not([style*="--p"])::after { t
 #recarregar.trab::after { inset: auto 6px 0; height: 3px; border-radius: 3px; background: var(--pool-texto); }
 #fio { position: fixed; z-index: 70; left: 0; right: 0; top: 0; height: calc(var(--safe-t) + 3px); pointer-events: none; opacity: 0; transition: opacity .2s; }
 #fio.trab { opacity: 1; transition-delay: .25s; }
-#fio::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--pool); transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .3s; }
+#fio::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--pool); transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .12s linear; }
 .item.trab::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--pool-texto); transform-origin: 0 50%; transform: scaleX(var(--p)); transition: transform .3s; }
 .item { position: relative; }
 
