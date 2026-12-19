@@ -45,8 +45,23 @@ async function falarSozinho(db: SupabaseClient, userId: string, now: number, mod
     const { data } = await db.from("assistant_messages").update({ texto, updated_at: agora, created_at: agora }).eq("id", pendente.id).select("*").single();
     return data;
   }
-  const { data } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", tipo: "espontanea", texto }).select("*").single();
+  // recado novo vai para a conversa aberta mais recente (ou abre uma)
+  const { data: convs } = await db.from("assistant_conversations").select("id").eq("user_id", userId).is("deleted_at", null)
+    .eq("aberta", true).order("updated_at", { ascending: false }).limit(1);
+  let conversaId = (convs ?? [])[0]?.id ?? null;
+  if (!conversaId) {
+    const { data: nova } = await db.from("assistant_conversations").insert({ user_id: userId, titulo: "Recados do Cleanerson" }).select("id").single();
+    conversaId = nova?.id ?? null;
+  }
+  const { data } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", tipo: "espontanea", texto, conversa_id: conversaId }).select("*").single();
+  if (conversaId) await db.from("assistant_conversations").update({ updated_at: agora, aberta: true }).eq("id", conversaId);
   return data;
+}
+
+/** Titulo automatico a partir da primeira mensagem (o Lucas pode renomear depois). */
+function tituloDe(texto: string): string {
+  const t = texto.replace(/\s+/g, " ").trim();
+  return t.length <= 40 ? t : t.slice(0, 38).replace(/\s+\S*$/, "") + "…";
 }
 import { parseSpecies, SPECIES_REQUEST } from "../_shared/species.ts";
 
@@ -113,10 +128,25 @@ Deno.serve(async (req) => {
       if (!texto) return json({ error: "Escreva a mensagem." }, 400);
       await checkLimit(service, userId);
       const agora = new Date().toISOString();
+      // cada conversa (aba) tem o seu historico; sem id, comeca uma nova com titulo automatico
+      let conversa: Row | null = null;
+      if (body.conversa_id) {
+        const { data: c } = await db.from("assistant_conversations").select("*").eq("id", String(body.conversa_id)).is("deleted_at", null).maybeSingle();
+        conversa = c;
+      }
+      if (!conversa) {
+        const { data: c, error: ec } = await db.from("assistant_conversations").insert({ user_id: userId, titulo: tituloDe(texto) }).select("*").single();
+        if (ec) throw new Error(ec.message);
+        conversa = c;
+      }
+      const conversaId = conversa!.id;
       await db.from("assistant_messages").update({ lida_em: agora }).eq("de", "cleanerson").is("lida_em", null);
-      const { error: e1 } = await db.from("assistant_messages").insert({ user_id: userId, de: "lucas", texto, lida_em: agora });
+      const { error: e1 } = await db.from("assistant_messages").insert({ user_id: userId, de: "lucas", texto, lida_em: agora, conversa_id: conversaId });
       if (e1) throw new Error(e1.message);
-      const { data: hist } = await db.from("assistant_messages").select("de, texto").is("deleted_at", null).order("created_at", { ascending: false }).limit(24);
+      const upd: Record<string, unknown> = { updated_at: agora, aberta: true };
+      if (!conversa!.titulo) upd.titulo = tituloDe(texto);
+      const { data: convAtual } = await db.from("assistant_conversations").update(upd).eq("id", conversaId).select("*").single();
+      const { data: hist } = await db.from("assistant_messages").select("de, texto").eq("conversa_id", conversaId).is("deleted_at", null).order("created_at", { ascending: false }).limit(24);
       const merged: { role: "user" | "assistant"; content: string }[] = [];
       for (const m of (hist ?? []).reverse()) {
         const role = m.de === "lucas" ? "user" as const : "assistant" as const;
@@ -133,9 +163,9 @@ Deno.serve(async (req) => {
       const bruto = await askClaudeTurns(context, merged, 1200, { model: smartModel(), web: precisaWeb, buscas: 2, persona: PERSONA });
       const sep = separarNotas(bruto);
       if (sep.notas.length) await db.from("assistant_notes").insert(sep.notas.map((t) => ({ user_id: userId, texto: t })));
-      const { data: resp, error: e2 } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", texto: sep.texto || "Hmm, me perdi aqui. Pode repetir?", lida_em: agora }).select("*").single();
+      const { data: resp, error: e2 } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", texto: sep.texto || "Hmm, me perdi aqui. Pode repetir?", lida_em: agora, conversa_id: conversaId }).select("*").single();
       if (e2) throw new Error(e2.message);
-      return json({ mensagem: resp, notas: sep.notas });
+      return json({ mensagem: resp, notas: sep.notas, conversa: convAtual ?? conversa });
     }
 
     const now = Date.now();

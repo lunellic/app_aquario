@@ -576,6 +576,10 @@ let clMsgs = null;          // mensagens carregadas do banco (mais antigas prime
 let clDigitando = false;
 let clPendente = null;      // mensagem espontanea ainda nao lida
 let clUltimaVisita = 0;
+let clConversas = null;     // conversas (abas e historico), mais recentes primeiro
+let clAtual = null;         // id da conversa aberta na janela; null = conversa nova, ainda sem mensagem
+let clHistorico = false;    // mostrando a lista de conversas no lugar das mensagens
+let clEditando = null;      // id da conversa com o titulo em edicao
 
 function clAvatar(tam) {
   const i = document.createElement('img');
@@ -587,9 +591,74 @@ function clAvatar(tam) {
 /** PATCH sem passar pelo Desfazer (marcar lida, guardar resposta de proposta). */
 const clPatch = (id, campos) => api(`assistant_messages?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ ...campos, updated_at: new Date().toISOString() }) });
 
+const clPatchConv = (id, campos) => api(`assistant_conversations?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ ...campos, updated_at: new Date().toISOString() }) });
+
+async function clCarregarConversas() {
+  clConversas = await buscar('assistant_conversations', 'deleted_at=is.null&order=updated_at.desc&limit=200') || [];
+}
 async function clCarregar() {
-  const r = await buscar('assistant_messages', 'deleted_at=is.null&order=created_at.desc&limit=60');
+  if (!clAtual) { clMsgs = []; return; }
+  const r = await buscar('assistant_messages', `deleted_at=is.null&conversa_id=eq.${clAtual}&order=created_at.desc&limit=80`);
   clMsgs = (r || []).reverse();
+}
+const clAbas = () => (clConversas || []).filter((c) => c.aberta);
+const clTitulo = (c) => (c && c.titulo) || 'Conversa nova';
+
+/** Troca a conversa mostrada na janela. */
+async function clIrPara(id) {
+  clAtual = id;
+  clHistorico = false;
+  clEditando = null;
+  clMsgs = id ? null : [];
+  clRender(true);
+  if (!id) return;
+  const c = (clConversas || []).find((x) => x.id === id);
+  if (c && !c.aberta) { c.aberta = true; clPatchConv(id, { aberta: true }).catch(() => {}); }
+  try { await clCarregar(); } catch (e) { clMsgs = []; toast(`Não carregou a conversa: ${e.message}`, true); }
+  if (clAtual === id) clRender(true);
+}
+function clNova() { clIrPara(null); setTimeout(() => { const t = $('#ia-pergunta'); if (t) t.focus(); }, 80); }
+
+/** Fecha a aba (a conversa continua no historico). */
+async function clFecharAba(id) {
+  const c = (clConversas || []).find((x) => x.id === id);
+  if (!c) return;
+  c.aberta = false;
+  clPatchConv(id, { aberta: false }).catch(() => {});
+  if (clAtual === id) { const prox = clAbas()[0]; await clIrPara(prox ? prox.id : null); } else clRender();
+}
+async function clApagarConversa(id) {
+  if (!confirm('Apagar esta conversa? O que o Cleanerson anotou continua guardado.')) return;
+  try {
+    await clPatchConv(id, { deleted_at: new Date().toISOString(), aberta: false });
+    clConversas = (clConversas || []).filter((x) => x.id !== id);
+    if (clAtual === id) clAtual = (clAbas()[0] || {}).id || null;
+    clRender();
+  } catch (e) { toast(e.message, true); }
+}
+async function clRenomear(id, titulo) {
+  const t = titulo.replace(/\s+/g, ' ').trim().slice(0, 60);
+  clEditando = null;
+  const c = (clConversas || []).find((x) => x.id === id);
+  if (!c || !t || t === c.titulo) { clRender(); return; }
+  c.titulo = t;
+  clRender();
+  try { await clPatchConv(id, { titulo: t }); } catch (e) { toast(`Não renomeou: ${e.message}`, true); }
+}
+/** Campo para renomear, no lugar do titulo. Enter ou sair do campo salva; Esc cancela. */
+function clCampoTitulo(c) {
+  const i = document.createElement('input');
+  i.className = 'cl-renomear';
+  i.value = c.titulo || '';
+  i.maxLength = 60;
+  i.setAttribute('enterkeyhint', 'done');
+  let feito = false;
+  const salvar = () => { if (feito) return; feito = true; clRenomear(c.id, i.value); };
+  i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } if (e.key === 'Escape') { feito = true; clEditando = null; clRender(); } });
+  i.addEventListener('blur', salvar);
+  i.addEventListener('click', (e) => e.stopPropagation());
+  setTimeout(() => { i.focus(); i.select(); }, 30);
+  return i;
 }
 
 function clHora(isoTxt) {
@@ -622,6 +691,12 @@ function clMontarJanela() {
   st.id = 'cl-status';
   tx.appendChild(st);
   cab.appendChild(tx);
+  const hist = el('button', 'cl-j-fechar cl-j-hist');
+  hist.id = 'cl-hist-btn';
+  hist.setAttribute('aria-label', 'Conversas anteriores');
+  hist.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+  hist.onclick = () => { clHistorico = !clHistorico; clEditando = null; clRender(); };
+  cab.appendChild(hist);
   const x = el('button', 'cl-j-fechar');
   x.setAttribute('aria-label', 'Fechar conversa');
   x.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -635,6 +710,10 @@ function clMontarJanela() {
   cab.addEventListener('pointerup', solta);
   cab.addEventListener('pointercancel', solta);
   j.appendChild(cab);
+
+  const abas = el('div', 'cl-abas');
+  abas.id = 'cl-abas';
+  j.appendChild(abas);
 
   const corpo = el('div', 'cl-j-corpo');
   corpo.id = 'cl-corpo';
@@ -653,6 +732,7 @@ function clMontarJanela() {
   b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   b.onclick = () => clEnviar(t);
   pe.append(t, b);
+  pe.id = 'cl-pe';
   j.appendChild(pe);
   document.body.appendChild(j);
 
@@ -663,8 +743,10 @@ function clMontarJanela() {
     vv.addEventListener('resize', clAjustarTeclado);
     vv.addEventListener('scroll', clAjustarTeclado);
   }
-  t.addEventListener('focus', () => { setTimeout(clAjustarTeclado, 60); setTimeout(clAjustarTeclado, 350); });
-  t.addEventListener('blur', () => setTimeout(clAjustarTeclado, 120));
+  window.addEventListener('resize', clAjustarTeclado);
+  t.addEventListener('focus', () => { clAjustarTeclado(); setTimeout(clAjustarTeclado, 80); setTimeout(clAjustarTeclado, 400); });
+  // teclado fechou: a pagina volta exatamente para onde estava (antes sobrava uma faixa escura embaixo)
+  t.addEventListener('blur', () => { [60, 300].forEach((ms) => setTimeout(() => { clAjustarTeclado(); if (document.documentElement.classList.contains('cl-preso')) window.scrollTo(0, 0); }, ms)); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && clAberta()) clFechar(); });
   return j;
 }
@@ -681,7 +763,10 @@ function clAjustarTeclado() {
     clSafeTop = sonda.offsetHeight || 0;
     sonda.remove();
   }
-  const teclado = window.innerHeight - vv.height > 120 && document.activeElement && document.activeElement.id === 'ia-pergunta';
+  // Teclado aberto = a caixa de escrever esta com o foco. Nao da para medir pela altura: no iOS
+  // recente a tela inteira encolhe junto com o teclado, e a diferenca de altura some.
+  const foco = document.activeElement;
+  const teclado = !!foco && /^(TEXTAREA|INPUT)$/.test(foco.tagName) && !!foco.closest('#cl-janela') && matchMedia('(pointer: coarse)').matches;
   document.documentElement.classList.toggle('cl-teclado', !!teclado);
   if (teclado) {
     const topo = vv.offsetTop + Math.max(clSafeTop, 8) + 4;
@@ -722,9 +807,18 @@ function clAbrir() {
   clPrenderPagina(true);
   const b = $('#ia-bolha');
   if (b) b.classList.add('janela-aberta');
+  clHistorico = false;
   clRender(true);
-  // o recado aparece na conversa; recarrega para pegar a versao do banco
-  clCarregar().then(() => { clMarcarLida(); clRender(true); }).catch((e) => { if (clMsgs === null) { clMsgs = []; toast(`Não carregou a conversa: ${e.message}`, true); clRender(); } });
+  (async () => {
+    await clCarregarConversas();
+    // recado novo: abre a conversa dele; senao fica na que estava, ou na aba mais recente
+    const existe = (id) => id && clConversas.some((c) => c.id === id);
+    if (clPendente && existe(clPendente.conversa_id)) clAtual = clPendente.conversa_id;
+    else if (!existe(clAtual)) clAtual = (clAbas()[0] || {}).id || null;
+    await clCarregar();
+    clMarcarLida();
+    clRender(true);
+  })().catch((e) => { if (clMsgs === null) clMsgs = []; toast(`Não carregou a conversa: ${e.message}`, true); clRender(); });
 }
 function clFechar() {
   const j = $('#cl-janela');
@@ -742,15 +836,86 @@ function desenharAssistente(caixa) {
   setTimeout(clAbrir, 50);
 }
 
+function clRenderAbas() {
+  const faixa = $('#cl-abas');
+  if (!faixa) return;
+  faixa.innerHTML = '';
+  faixa.classList.toggle('hidden', clHistorico);
+  const abas = clAbas();
+  // a conversa nova (sem mensagem ainda) aparece como aba provisoria
+  if (!clAtual) abas.unshift({ id: null, titulo: 'Conversa nova', aberta: true });
+  abas.forEach((c) => {
+    const ativa = c.id === clAtual;
+    const aba = el('div', `cl-aba${ativa ? ' ativa' : ''}`);
+    if (c.id && clEditando === c.id) aba.appendChild(clCampoTitulo(c));
+    else {
+      const nome = el('button', 'cl-aba-nome', clTitulo(c));
+      // toque na aba ativa renomeia; nas outras, troca de conversa
+      nome.onclick = () => { if (!c.id) return; if (ativa) { clEditando = c.id; clRenderAbas(); } else clIrPara(c.id); };
+      aba.appendChild(nome);
+      if (c.id) {
+        const x = el('button', 'cl-aba-x', '×');
+        x.setAttribute('aria-label', `Fechar a aba ${clTitulo(c)}`);
+        x.onclick = (e) => { e.stopPropagation(); clFecharAba(c.id); };
+        aba.appendChild(x);
+      }
+    }
+    faixa.appendChild(aba);
+  });
+  if (clAtual || abas.length > 1) {
+    const mais = el('button', 'cl-aba-nova', '+');
+    mais.setAttribute('aria-label', 'Nova conversa');
+    mais.onclick = clNova;
+    faixa.appendChild(mais);
+  }
+  const at = faixa.querySelector('.cl-aba.ativa');
+  if (at) at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function clRenderHistorico(corpo) {
+  const topo = el('div', 'cl-hist-topo');
+  topo.appendChild(el('b', null, 'Conversas'));
+  const nova = el('button', 'mini', '+ Nova conversa');
+  nova.onclick = clNova;
+  topo.appendChild(nova);
+  corpo.appendChild(topo);
+  if (clConversas === null) { corpo.appendChild(el('div', 'esq-linha')); return; }
+  if (!clConversas.length) { corpo.appendChild(el('div', 'sub', 'Nenhuma conversa ainda.')); return; }
+  clConversas.forEach((c) => {
+    const linha = el('div', `cl-hist-linha${c.id === clAtual ? ' ativa' : ''}`);
+    const tx = el('div', 'cl-hist-tx');
+    if (clEditando === c.id) tx.appendChild(clCampoTitulo(c));
+    else {
+      tx.appendChild(el('div', 'cl-hist-nome', clTitulo(c)));
+      tx.appendChild(el('div', 'sub', `${clHora(c.updated_at)}${c.aberta ? ' · aba aberta' : ''}`));
+      tx.onclick = () => clIrPara(c.id);
+    }
+    linha.appendChild(tx);
+    const ren = el('button', 'cl-hist-acao', '✎');
+    ren.setAttribute('aria-label', 'Renomear');
+    ren.onclick = () => { clEditando = c.id; clRender(); };
+    const del = el('button', 'cl-hist-acao', '×');
+    del.setAttribute('aria-label', 'Apagar conversa');
+    del.onclick = () => clApagarConversa(c.id);
+    linha.append(ren, del);
+    corpo.appendChild(linha);
+  });
+}
+
 function clRender(rolarAoFim) {
   const corpo = $('#cl-corpo');
   if (!corpo) return;
   const st = $('#cl-status');
   if (st) st.textContent = clDigitando ? 'digitando…' : 'seu amigo aquarista';
+  const hb = $('#cl-hist-btn'); if (hb) hb.classList.toggle('ligado', clHistorico);
+  const pe = $('#cl-pe'); if (pe) pe.classList.toggle('hidden', clHistorico);
+  clRenderAbas();
   corpo.innerHTML = '';
+  if (clHistorico) { clRenderHistorico(corpo); return; }
   if (clMsgs === null) { for (let i = 0; i < 3; i++) corpo.appendChild(el('div', 'esq-linha')); return; }
   if (!clMsgs.length) {
-    corpo.appendChild(clBalaoMsg({ de: 'cleanerson', texto: 'E aí, Lucas! Sou o Cleanerson. Fico de olho no aquário com você: pode me perguntar qualquer coisa, me contar o que comprou ou pedir para mudar uma rotina.', created_at: new Date().toISOString() }));
+    const primeira = !(clConversas || []).length;
+    corpo.appendChild(clBalaoMsg({ de: 'cleanerson', texto: primeira ? 'E aí, Lucas! Sou o Cleanerson. Fico de olho no aquário com você: pode me perguntar qualquer coisa, me contar o que comprou ou pedir para mudar uma rotina.' : 'Conversa nova! Manda aí 🦐', created_at: new Date().toISOString() }));
   }
   clMsgs.forEach((m) => {
     const sep = separarPropostas(m.texto);
@@ -847,8 +1012,13 @@ async function clEnviar(t) {
   clMarcarLida();
   clRender(true);
   try {
-    const j = await ia('conversa', { texto: q });
-    if (j.mensagem) clMsgs.push(j.mensagem);
+    const daConversa = clAtual;
+    const j = await ia('conversa', { texto: q, conversa_id: clAtual });
+    if (j.conversa) {
+      clConversas = [j.conversa, ...(clConversas || []).filter((c) => c.id !== j.conversa.id)];
+      if (clAtual === daConversa) clAtual = j.conversa.id;
+    }
+    if (j.mensagem && clAtual === (j.conversa ? j.conversa.id : daConversa)) clMsgs.push(j.mensagem);
     if (j.notas && j.notas.length) toast(`${CL_NOME} anotou: ${j.notas[0]}${j.notas.length > 1 ? ` (+${j.notas.length - 1})` : ''}`);
   } catch (e) {
     clMsgs.push({ de: 'cleanerson', texto: semChave(e.message) ? 'Ainda não estou ligado: falta a chave da API do Claude.' : `Ops, travei aqui (${e.message}). Tenta de novo?`, created_at: new Date().toISOString() });
