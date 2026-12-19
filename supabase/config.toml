@@ -1,8 +1,10 @@
 # Projeto Supabase do Luluco Reef (deploy pelo workflow .github/workflows/backend.yml).
 project_id = "gzfkcryebczjmuzckxuv"
 
+# Como o notifier: valida por conta propria (segredo do cron na checagem diaria do Cleanerson, ou o
+# usuario logado via getUser). Com verify_jwt o gateway barrava o cron (401 sem Authorization).
 [functions.assistant]
-verify_jwt = true
+verify_jwt = false
 
 # O notifier valida por conta propria: segredo do cron (x-cron-secret) ou JWT do usuario nos botoes de teste.
 [functions.notifier]
