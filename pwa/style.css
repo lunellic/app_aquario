@@ -877,3 +877,61 @@ button.fab { right: 80px; padding: 11px 15px 11px 13px; font-size: 14px; border-
 /* Topo sem faixa de fundo enquanto a pagina esta no alto (o Lucas viu a faixa azul escura como
  * defeito). O vidro com desfoque so aparece depois de rolar, quando o conteudo passa por baixo. */
 header:not(.rolou) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ================================================================ v1.1: Cleanerson */
+.cl-avatar { border-radius: 50%; object-fit: cover; flex: none; display: block; }
+/* bolinha com o rostinho dele */
+#ia-bolha { background: #0C1C33; padding: 0; overflow: visible; border: 2px solid rgba(178, 163, 255, 0.55); }
+#ia-bolha .cl-avatar { width: 50px; height: 50px; }
+#ia-bolha .cl-ponto {
+  position: absolute; top: -1px; right: -1px; width: 14px; height: 14px; border-radius: 50%;
+  background: #FF6B6B; border: 2px solid #061224; transform: scale(0); transition: transform 0.25s cubic-bezier(.3, 1.6, .5, 1);
+}
+#ia-bolha.tem-recado .cl-ponto { transform: scale(1); }
+#ia-bolha.tem-recado { animation: cl-pulo 2.6s ease-in-out 3; }
+@keyframes cl-pulo { 0%, 70%, 100% { transform: translateY(0); } 78% { transform: translateY(-7px); } 86% { transform: translateY(0); } 92% { transform: translateY(-3px); } }
+
+/* balao saindo da bolinha */
+#cl-balao {
+  position: fixed; right: 16px; bottom: calc(var(--safe-b) + 146px); z-index: 18;
+  width: min(300px, calc(100vw - 48px)); padding: 12px 14px 12px; border-radius: 18px 18px 6px 18px;
+  background: #13284A; border: 1px solid rgba(178, 163, 255, 0.35); color: var(--creme);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+  transform-origin: 90% 100%; animation: cl-balao-in 0.32s cubic-bezier(.2, 1.3, .4, 1);
+  cursor: pointer;
+}
+#cl-balao.saindo { animation: cl-balao-out 0.2s ease-in forwards; }
+@keyframes cl-balao-in { from { opacity: 0; transform: translateY(14px) scale(0.6); } to { opacity: 1; transform: none; } }
+@keyframes cl-balao-out { to { opacity: 0; transform: translateY(10px) scale(0.8); } }
+.cl-balao-cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.cl-balao-cab b { color: #B2A3FF; font-size: 13px; letter-spacing: 0.02em; }
+.cl-balao-cab button { padding: 0 4px; min-height: 0; font-size: 20px; line-height: 1; color: var(--suave); }
+.cl-balao-texto { font-size: 15px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.cl-balao-acao { margin-top: 8px; font-size: 12px; color: var(--fraco); }
+#folha:not(.hidden) ~ #cl-balao, #app.hidden ~ #cl-balao { display: none; }
+
+/* tres pontinhos (digitando) */
+.cl-digitando { display: inline-flex; gap: 5px; padding: 6px 2px; }
+.cl-digitando span { width: 7px; height: 7px; border-radius: 50%; background: #B2A3FF; opacity: 0.4; animation: cl-dig 1.2s infinite; }
+.cl-digitando span:nth-child(2) { animation-delay: 0.15s; }
+.cl-digitando span:nth-child(3) { animation-delay: 0.3s; }
+@keyframes cl-dig { 0%, 60%, 100% { opacity: 0.3; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-4px); } }
+
+/* conversa no estilo WhatsApp */
+.cl-topo { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.cl-nome { font-weight: 700; font-size: 17px; }
+.cl-chat { display: flex; flex-direction: column; gap: 8px; }
+.cl-linha { display: flex; align-items: flex-end; gap: 8px; }
+.cl-linha.cl-meu { justify-content: flex-end; }
+.cl-msg { max-width: 82%; padding: 9px 12px 6px; border-radius: 16px; font-size: 15px; line-height: 1.42; }
+.cl-dele .cl-msg { background: #13284A; border: 1px solid #1F3A63; border-bottom-left-radius: 5px; }
+.cl-meu .cl-msg { background: linear-gradient(155deg, #7B61FF, #5B45E0); color: #fff; border-bottom-right-radius: 5px; }
+.cl-texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.cl-hora { font-size: 11px; opacity: 0.6; text-align: right; margin-top: 2px; }
+.cl-chat .proposta { margin-left: 36px; }
+.cl-nota { padding: 8px 0; border-bottom: 1px solid var(--borda); gap: 10px; align-items: flex-start; }
+.cl-nota:last-child { border-bottom: none; }
+.cl-nota button { padding: 0 6px; font-size: 20px; color: var(--suave); }
+@media (prefers-reduced-motion: reduce) {
+  #ia-bolha.tem-recado, #cl-balao, .cl-digitando span { animation: none; }
+}

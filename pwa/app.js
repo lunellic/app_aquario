@@ -949,6 +949,8 @@ function salinidade(v) {
 function mostrarApp(logado) {
   $('#login').classList.toggle('hidden', logado);
   $('#app').classList.toggle('hidden', !logado);
+  // o Cleanerson fica sabendo que o app abriu (e manda o recado, se tiver)
+  if (logado) setTimeout(() => clVisita().catch(() => {}), 800);
 }
 
 const ABAS = ['painel', 'registrar', 'graficos', 'financas', 'mais'];
@@ -1034,7 +1036,7 @@ function ligar() {
 
   // volta do bolso: atualiza para nao mostrar dado de horas atras
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && sessao) recarregar().catch(() => {});
+    if (!document.hidden && sessao) { recarregar().catch(() => {}); clVisita().catch(() => {}); }
   });
 
   // a pilula so sabe onde parar depois que a barra tem largura

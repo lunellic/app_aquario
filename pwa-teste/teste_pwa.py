@@ -282,9 +282,14 @@ with sync_playwright() as p:
     antes_l = len(db.vivos('routine_logs')); antes_d = len(db.vivos('dosings'))
     it = pg.locator('#hoje .item:has-text("All-For-Reef")').first
     ok(it.count() == 1, 'rotina All-For-Reef nao esta no painel')
-    it.locator('button').first.click(); W(800)
-    ok(len(db.vivos('routine_logs')) == antes_l + 1, 'marcar feito nao gravou o registro da rotina')
-    ok(len(db.vivos('dosings')) == antes_d + 1, 'marcar dosagem feita nao gravou a dose')
+    # depois das 20h a dose de All-For-Reef registrada acima ja marca a rotina das 20h como feita
+    # (comportamento certo); o teste so dependia da hora em que rodava
+    if it.locator('.titulo.feito').count():
+        ok(pg.evaluate('new Date().getHours()') >= 20, 'All-For-Reef aparece feita antes das 20h sem ninguem marcar')
+    else:
+        it.locator('button').first.click(); W(800)
+        ok(len(db.vivos('routine_logs')) == antes_l + 1, 'marcar feito nao gravou o registro da rotina')
+        ok(len(db.vivos('dosings')) == antes_d + 1, 'marcar dosagem feita nao gravou a dose')
 
     sec('NYOS: manual e valor entre duas cores')
     aba('painel')

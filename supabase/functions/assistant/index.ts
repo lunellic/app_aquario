@@ -2,13 +2,82 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ANALYSIS_REQUEST, askClaude, askClaudeTurns, CHAT_RULES, checkLimit, CONSULTOR_REQUEST, CORS, json, LimitError } from "../_shared/ai.ts";
 import { loadCtx, summarize } from "../_shared/context.ts";
+import { CHAT_RULES_CLEANERSON, gatilhos, notasNoContexto, pedidoEspontaneo, PERSONA, separarNotas } from "../_shared/cleanerson.ts";
+import { local, ms, type Row } from "../_shared/rules.ts";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+
+const DIA_MS = 86_400_000;
+const smartModel = () => Deno.env.get("ANTHROPIC_MODEL_SMART") || "claude-sonnet-5-5";
+
+/**
+ * Cleanerson fala sozinho: na checagem diaria (com busca de novidade) ou quando o Lucas volta depois
+ * de 2 dias sem abrir o app. Fica UMA mensagem espontanea pendente: se ja existe uma nao lida, ela e
+ * reescrita no lugar, juntando o que importa. Devolve a mensagem pendente (nova, atualizada ou a de antes).
+ */
+async function falarSozinho(db: SupabaseClient, userId: string, now: number, modo: "diaria" | "volta", acessoAnterior: number | null): Promise<Row | null> {
+  const { data: st } = await db.from("assistant_state").select("*").eq("user_id", userId).maybeSingle();
+  const { data: pend } = await db.from("assistant_messages").select("*").eq("user_id", userId).eq("tipo", "espontanea")
+    .is("lida_em", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(1);
+  const pendente = (pend ?? [])[0] ?? null;
+  // na volta, se ja tem recado fresquinho (da checagem de hoje), nao gasta outra chamada
+  if (modo === "volta" && pendente && now - ms(pendente.updated_at) < 12 * 3600_000) return pendente;
+
+  const ctx = await loadCtx(db, userId, now);
+  const assuntos = (st?.assuntos ?? {}) as Record<string, string>;
+  const g = gatilhos(ctx, now, acessoAnterior ?? (st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null), assuntos);
+  if (modo === "volta" && !g.some((x) => x.chave.startsWith("ausencia"))) return pendente;
+
+  const { data: notas } = await db.from("assistant_notes").select("texto").eq("user_id", userId).is("deleted_at", null).order("created_at").limit(80);
+  const context = `${summarize(ctx, now)}\n${notasNoContexto(notas ?? [])}`;
+  const buscar = modo === "diaria";
+  const bruto = await askClaudeTurns(context, [{ role: "user", content: pedidoEspontaneo(g, pendente?.texto ?? null, buscar) }], 700,
+    { model: smartModel(), web: buscar, buscas: 2, persona: PERSONA });
+  const { texto } = separarNotas(bruto);
+
+  const agora = new Date(now).toISOString();
+  const novos: Record<string, string> = { ...assuntos };
+  for (const x of g) novos[x.chave] = agora;
+  await db.from("assistant_state").upsert({ user_id: userId, updated_at: agora, ultima_checagem: local(now).date, assuntos: novos });
+
+  if (!texto || /^NADA\.?$/i.test(texto.trim())) return pendente;
+  if (pendente) {
+    // created_at anda junto para a mensagem aparecer no fim da conversa
+    const { data } = await db.from("assistant_messages").update({ texto, updated_at: agora, created_at: agora }).eq("id", pendente.id).select("*").single();
+    return data;
+  }
+  const { data } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", tipo: "espontanea", texto }).select("*").single();
+  return data;
+}
 import { parseSpecies, SPECIES_REQUEST } from "../_shared/species.ts";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
-    const auth = req.headers.get("Authorization") ?? "";
     const url = Deno.env.get("SUPABASE_URL")!;
+    // checagem diaria do Cleanerson, chamada pelo pg_cron (uma vez por dia por usuario)
+    const secret = Deno.env.get("CRON_SECRET");
+    if (secret && req.headers.get("x-cron-secret") === secret) {
+      const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const now = Date.now();
+      const { data: tanks, error } = await service.from("tank_config").select("user_id").is("deleted_at", null);
+      if (error) throw new Error(error.message);
+      const results: Record<string, string> = {};
+      for (const t of tanks ?? []) {
+        try {
+          const { data: st } = await service.from("assistant_state").select("ultima_checagem").eq("user_id", t.user_id).maybeSingle();
+          if (st?.ultima_checagem === local(now).date) { results[t.user_id] = "já checou hoje"; continue; }
+          await checkLimit(service, t.user_id);
+          const m = await falarSozinho(service, t.user_id, now, "diaria", null);
+          results[t.user_id] = m ? "mensagem pendente" : "nada a dizer";
+        } catch (e) {
+          console.error("cleanerson diaria", e);
+          results[t.user_id] = `erro: ${e instanceof Error ? e.message : e}`;
+        }
+      }
+      return json({ ok: true, results });
+    }
+
+    const auth = req.headers.get("Authorization") ?? "";
     // client do usuario: tudo que le e grava passa pelo RLS dele
     const db = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: auth } } });
     const service = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -18,7 +87,53 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const action = String(body.action ?? "");
-    if (!["analise", "pergunta", "saude", "especie", "consultor", "chat"].includes(action)) return json({ error: "Ação inválida." }, 400);
+    if (!["analise", "pergunta", "saude", "especie", "consultor", "chat", "abrir", "conversa"].includes(action)) return json({ error: "Ação inválida." }, 400);
+
+    // O app do iPhone abriu: anota a visita e, se ele sumiu 2 dias ou mais, o Cleanerson reage.
+    if (action === "abrir") {
+      const now = Date.now();
+      const { data: st } = await db.from("assistant_state").select("ultimo_acesso_app").eq("user_id", userId).maybeSingle();
+      const antes = st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null;
+      await db.from("assistant_state").upsert({ user_id: userId, ultimo_acesso_app: new Date(now).toISOString(), updated_at: new Date(now).toISOString() });
+      let mensagem: Row | null = null;
+      if (antes && now - antes >= 2 * DIA_MS) {
+        try { await checkLimit(service, userId); mensagem = await falarSozinho(db, userId, now, "volta", antes); }
+        catch (e) { if (e instanceof LimitError) throw e; console.error("cleanerson volta", e); }
+      }
+      if (!mensagem) {
+        const { data: pend } = await db.from("assistant_messages").select("*").eq("tipo", "espontanea").is("lida_em", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(1);
+        mensagem = (pend ?? [])[0] ?? null;
+      }
+      return json({ mensagem });
+    }
+
+    // Conversa com o Cleanerson: o historico vem do banco (vale em qualquer aparelho), com as anotacoes dele.
+    if (action === "conversa") {
+      const texto = String(body.texto ?? "").trim().slice(0, 2000);
+      if (!texto) return json({ error: "Escreva a mensagem." }, 400);
+      await checkLimit(service, userId);
+      const agora = new Date().toISOString();
+      await db.from("assistant_messages").update({ lida_em: agora }).eq("de", "cleanerson").is("lida_em", null);
+      const { error: e1 } = await db.from("assistant_messages").insert({ user_id: userId, de: "lucas", texto, lida_em: agora });
+      if (e1) throw new Error(e1.message);
+      const { data: hist } = await db.from("assistant_messages").select("de, texto").is("deleted_at", null).order("created_at", { ascending: false }).limit(24);
+      const merged: { role: "user" | "assistant"; content: string }[] = [];
+      for (const m of (hist ?? []).reverse()) {
+        const role = m.de === "lucas" ? "user" as const : "assistant" as const;
+        const last = merged[merged.length - 1];
+        if (last && last.role === role) last.content += "\n\n" + m.texto; else merged.push({ role, content: String(m.texto) });
+      }
+      const now = Date.now();
+      const ctx = await loadCtx(db, null, now);
+      const { data: notas } = await db.from("assistant_notes").select("texto").is("deleted_at", null).order("created_at").limit(80);
+      const context = `${summarize(ctx, now, { ids: true })}\n${notasNoContexto(notas ?? [])}\n\nCOMO RESPONDER NO CHAT:\n${CHAT_RULES_CLEANERSON}`;
+      const bruto = await askClaudeTurns(context, merged, 1500, { model: smartModel(), web: true, persona: PERSONA });
+      const sep = separarNotas(bruto);
+      if (sep.notas.length) await db.from("assistant_notes").insert(sep.notas.map((t) => ({ user_id: userId, texto: t })));
+      const { data: resp, error: e2 } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", texto: sep.texto || "Hmm, me perdi aqui. Pode repetir?", lida_em: agora }).select("*").single();
+      if (e2) throw new Error(e2.message);
+      return json({ mensagem: resp, notas: sep.notas });
+    }
 
     const now = Date.now();
     const ctx = await loadCtx(db, null, now);

@@ -25,6 +25,10 @@ function desenharAjustes(caixa) {
   // avisos no iPhone sairam do menu: sao ajuste, nao funcao
   caixa.appendChild(el('h3', null, 'Avisos no iPhone'));
   desenharAvisos(caixa);
+  // ---- o que o Cleanerson anotou (carrega sozinho, sem travar o resto da tela)
+  const notas = el('div');
+  caixa.appendChild(notas);
+  desenharNotasCleanerson(notas);
   // ---- aquario
   caixa.appendChild(el('h3', null, 'Aquário'));
   const t = dados.tanque;

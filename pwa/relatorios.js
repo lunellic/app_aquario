@@ -23,7 +23,7 @@ const M_ITENS = [
   ['equipamentos', 'Equipamentos', 'manutencao', () => `${dados.equipamentos.filter((e) => e.ativo).length} em uso`],
   ['sal', 'Calculadoras', 'tpa', () => 'sal, correção e All-For-Reef'],
   ['relogios', 'Alarmes e timers', 'timer', () => 'tocam no tablet'],
-  ['ia', 'Assistente', 'ia', () => 'pergunte sobre o aquário'],
+  ['ia', 'Cleanerson', 'ia', () => 'seu amigo aquarista'],
   ['ajustes', 'Ajustes', 'ajustes', () => 'faixas, avisos, volume e exportar'],
 ];
 // titulos das telas que nao estao no menu (atalhos antigos continuam abrindo)

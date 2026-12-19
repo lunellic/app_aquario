@@ -50,7 +50,7 @@ const GAVETA = [
     ['saude', 'Saúde e quarentena', 'saude', () => { const n = dados.casos.filter((c) => !c.fechado_em).length; return n ? `${n} caso${n === 1 ? '' : 's'} em aberto` : 'nenhum caso aberto'; }],
   ]],
   ['Ferramentas', [
-    ['ia', 'Assistente', 'ia', () => 'pergunte sobre o aquário'],
+    ['ia', 'Cleanerson', 'ia', () => 'seu amigo aquarista'],
     ['sal', 'Calculadoras', 'calc', () => 'sal, correção e dip'],
     ['relogios', 'Alarmes e timers', 'timer', () => 'tocam no tablet'],
     ['produtos', 'Produtos', 'produtos', () => `${dados.produtos.length} na lista`],
@@ -97,7 +97,8 @@ function pintarGaveta() {
       const b = el('button', `gaveta-item${onde === id ? ' ativo' : ''}`);
       b.dataset.dest = id;
       const cor = CORES_GAVETA[ic] || M_CORES[id] || AREA.ajustes;
-      b.appendChild(selo(ic, cor, 34));
+      // o Cleanerson aparece com o rostinho dele
+      b.appendChild(id === 'ia' ? clAvatar(34) : selo(ic, cor, 34));
       const tx = el('span');
       tx.appendChild(document.createTextNode(nome));
       let resumo = '';
@@ -508,45 +509,13 @@ async function ia(action, extra = {}, repetir = true) {
 /** Sem a chave da Anthropic configurada a funcao responde isso: o app nao insiste nem incomoda. */
 const semChave = (m) => /ANTHROPIC_API_KEY/.test(String(m || ''));
 
-/** Depois de salvar teste: pede a leitura do consultor. Nunca trava o salvar. */
-function iaAposTeste() {
-  if (iaOcupado) return;
-  iaOcupado = true;
-  iaUltima = { texto: null, em: Date.now(), carregando: true };
-  desenharIaUltima();
-  ia('consultor').then((j) => {
-    iaUltima = j && j.texto ? { texto: j.texto, em: Date.now() } : null;
-  }).catch((e) => {
-    iaUltima = semChave(e.message) ? null : { erro: e.message, em: Date.now() };
-  }).finally(() => { iaOcupado = false; desenharIaUltima(); });
-}
-
-function desenharIaUltima() {
-  const c = $('#ia-ultima');
-  if (!c) return;
-  c.innerHTML = '';
-  if (!iaUltima) return;
-  const card = el('div', 'card ia-card');
-  const cab = el('div', 'linha-cheia');
-  const rot = el('span', 'ia-rotulo');
-  rot.appendChild(icone('ia', 'currentColor', 14));
-  rot.appendChild(document.createTextNode('Leitura do assistente'));
-  cab.appendChild(rot);
-  const x = el('button', 'ghost', '×');
-  x.setAttribute('aria-label', 'Dispensar');
-  x.onclick = () => { iaUltima = null; desenharIaUltima(); };
-  cab.appendChild(x);
-  card.appendChild(cab);
-  if (iaUltima.carregando) card.appendChild(el('div', 'esq-linha'));
-  else if (iaUltima.erro) card.appendChild(el('div', 'sub', `Não deu para analisar agora: ${iaUltima.erro}`));
-  else {
-    card.appendChild(el('div', 'ia-texto', iaUltima.texto));
-    const b = el('button', 'mini', 'Conversar sobre isso');
-    b.onclick = () => { iaChat.push({ de: 'ia', texto: iaUltima.texto }); irPara('ia'); };
-    card.appendChild(b);
-  }
-  c.appendChild(card);
-}
+/*
+ * v1.1: a leitura automatica depois de cada teste saiu. O Lucas nao quer comentario a cada teste: o
+ * Cleanerson olha os dados todo dia e fala quando algo muda de padrao. As chamadas ficam como no-op
+ * para nao mexer em registrar.js e testkits.js.
+ */
+function iaAposTeste() {}
+function desenharIaUltima() { const c = $('#ia-ultima'); if (c) c.innerHTML = ''; }
 
 /**
  * Propostas que vieram na resposta, num bloco ```acoes [...]```. O assistente nunca grava sozinho:
@@ -591,71 +560,151 @@ function planoDaProposta(p) {
   return null;
 }
 
+// ---------------------------------------------------------------- v1.1: Cleanerson
+/*
+ * O assistente com personalidade (spec no projeto: aquario-assistente-spec). Bolinha com o rostinho
+ * dele no canto, balao quando ele tem algo a dizer e conversa no estilo WhatsApp. A conversa fica no
+ * banco (assistant_messages), entao vale em qualquer aparelho e ele lembra do que ja falou.
+ * Ele so grava no aquario o que o Lucas confirmar com um toque; anotacoes dele (assistant_notes) ele
+ * faz sozinho, e o Lucas ve e apaga em Ajustes.
+ */
+const CL_NOME = 'Cleanerson';
+const CL_FOTO = './cleanerson.jpg';
+let clMsgs = null;          // mensagens carregadas do banco (mais antigas primeiro)
+let clDigitando = false;
+let clPendente = null;      // mensagem espontanea ainda nao lida
+let clUltimaVisita = 0;
+
+function clAvatar(tam) {
+  const i = document.createElement('img');
+  i.src = CL_FOTO; i.alt = ''; i.className = 'cl-avatar';
+  i.width = tam; i.height = tam;
+  return i;
+}
+
+/** PATCH sem passar pelo Desfazer (marcar lida, guardar resposta de proposta). */
+const clPatch = (id, campos) => api(`assistant_messages?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify({ ...campos, updated_at: new Date().toISOString() }) });
+
+async function clCarregar() {
+  const r = await buscar('assistant_messages', 'deleted_at=is.null&order=created_at.desc&limit=60');
+  clMsgs = (r || []).reverse();
+}
+
+function clHora(isoTxt) {
+  const d = new Date(isoTxt);
+  const hoje = diaDe(Date.now()).getTime() === diaDe(d.getTime()).getTime();
+  return hoje ? hhmm(d.getTime()) : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hhmm(d.getTime())}`;
+}
+
 function desenharAssistente(caixa) {
-  caixa.appendChild(el('div', 'sub', 'Ele lê os últimos 30 dias de testes, doses, TPAs, alimentação e rotinas. Primeiro sugere ajustar o que você já faz; comprar algo só se isso não resolver. Nada é gravado sem você confirmar.'));
-  const chat = el('div', 'chat');
-  if (!iaChat.length) chat.appendChild(el('div', 'msg ia', 'Pode perguntar. Ex.: "comprei o Red Sea Coral Pro, como uso?" ou "muda a troca do perlon para a cada 4 dias".'));
-  iaChat.forEach((m, i) => {
-    chat.appendChild(el('div', `msg ${m.de}`, m.texto));
-    (m.propostas || []).forEach((p, j) => {
+  const topo = el('div', 'cl-topo');
+  topo.appendChild(clAvatar(44));
+  // o nome ja esta no titulo da folha
+  const nome = el('div', 'sub', clDigitando ? 'digitando…' : 'seu amigo aquarista, de olho no Luluco Reef');
+  topo.appendChild(nome);
+  caixa.appendChild(topo);
+
+  const chat = el('div', 'chat cl-chat');
+  if (clMsgs === null) {
+    for (let i = 0; i < 3; i++) chat.appendChild(el('div', 'esq-linha'));
+    clCarregar().then(() => iaRedesenhar(true)).catch((e) => { clMsgs = []; toast(`Não carregou a conversa: ${e.message}`, true); iaRedesenhar(); });
+  } else if (!clMsgs.length) {
+    chat.appendChild(clBalaoMsg({ de: 'cleanerson', texto: 'E aí, Lucas! Sou o Cleanerson. Fico de olho no aquário com você: pode me perguntar qualquer coisa, me contar o que comprou ou pedir para mudar uma rotina.', created_at: new Date().toISOString() }));
+  }
+  (clMsgs || []).forEach((m) => {
+    const sep = separarPropostas(m.texto);
+    chat.appendChild(clBalaoMsg({ ...m, texto: sep.texto }));
+    sep.propostas.forEach((p, j) => {
       const plano = planoDaProposta(p);
       if (!plano) return;
       const cx = el('div', 'proposta');
       cx.appendChild(el('div', null, plano[0]));
-      if (m.feitas && m.feitas[j]) cx.appendChild(pilula(m.feitas[j], ZONA.ideal));
+      const feitas = m.acoes_feitas || {};
+      if (feitas[j]) cx.appendChild(pilula(feitas[j] === 'feito' ? 'feito' : 'recusado', feitas[j] === 'feito' ? ZONA.ideal : '#7F91AD'));
       else {
         const linha = el('div', 'linha-botoes');
         const sim = el('button', 'primary', 'Confirmar');
         sim.onclick = async () => {
           ocupado(true);
-          try { await plano[1](); m.feitas = { ...(m.feitas || {}), [j]: 'feito' }; await recarregar(); iaRedesenhar(); toast('Feito.'); } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
+          try {
+            await plano[1]();
+            m.acoes_feitas = { ...feitas, [j]: 'feito' };
+            await clPatch(m.id, { acoes_feitas: m.acoes_feitas });
+            await recarregar(); iaRedesenhar(); toast('Feito.');
+          } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
         };
         const nao = el('button', null, 'Não');
-        nao.onclick = () => { m.feitas = { ...(m.feitas || {}), [j]: 'recusado' }; iaRedesenhar(); };
+        nao.onclick = () => { m.acoes_feitas = { ...feitas, [j]: 'recusado' }; clPatch(m.id, { acoes_feitas: m.acoes_feitas }).catch(() => {}); iaRedesenhar(); };
         linha.append(sim, nao);
         cx.appendChild(linha);
       }
       chat.appendChild(cx);
     });
-    if (i === iaChat.length - 1 && iaOcupado) chat.appendChild(el('div', 'esq-linha'));
   });
+  if (clDigitando) {
+    const d = el('div', 'cl-linha cl-dele');
+    d.appendChild(clAvatar(28));
+    const b = el('div', 'cl-msg cl-digitando');
+    for (let i = 0; i < 3; i++) b.appendChild(el('span'));
+    d.appendChild(b);
+    chat.appendChild(d);
+  }
   caixa.appendChild(chat);
+
   const ent = el('div', 'chat-entrada');
   const t = document.createElement('textarea');
   t.id = 'ia-pergunta';
   t.rows = 1;
-  t.placeholder = 'Escreva sua pergunta';
+  t.placeholder = `Fala com o ${CL_NOME}`;
   const b = el('button', 'primary', 'Enviar');
-  b.onclick = async () => {
-    const q = t.value.trim();
-    if (!q || iaOcupado) return;
-    iaChat.push({ de: 'eu', texto: q });
-    t.value = '';
-    iaOcupado = true;
-    iaRedesenhar();
-    try {
-      const historico = iaChat.slice(-10).map((m) => ({ de: m.de, texto: m.texto }));
-      const j = await ia('chat', { historico });
-      const { texto, propostas } = separarPropostas(j.texto || '');
-      iaChat.push({ de: 'ia', texto: texto || 'Sem resposta.', propostas });
-    } catch (e) {
-      iaChat.push({ de: 'ia', texto: semChave(e.message) ? 'O assistente ainda não está ligado: falta a chave da API do Claude (veja o passo a passo que mandei no chat).' : `Não deu para responder: ${e.message}` });
-    } finally { iaOcupado = false; iaRedesenhar(true); }
-  };
+  b.onclick = () => clEnviar(t);
   ent.append(t, b);
   caixa.appendChild(ent);
 }
 
+function clBalaoMsg(m) {
+  const dele = m.de !== 'lucas';
+  const linha = el('div', `cl-linha ${dele ? 'cl-dele' : 'cl-meu'}`);
+  if (dele) linha.appendChild(clAvatar(28));
+  const b = el('div', 'cl-msg');
+  b.appendChild(el('div', 'cl-texto', m.texto));
+  b.appendChild(el('div', 'cl-hora', clHora(m.created_at)));
+  linha.appendChild(b);
+  return linha;
+}
 
-// ---------------------------------------------------------------- v1.0.1: bolinha do assistente
-/*
- * Pedido do Lucas: o assistente com acesso facil, numa bolinha no canto como a do Financeiro e a da
- * Agenda. Ela abre a conversa numa folha que sobe de baixo, em qualquer tela; a tela "Assistente" da
- * gaveta continua existindo.
- */
+async function clEnviar(t) {
+  const q = t.value.trim();
+  if (!q || clDigitando) return;
+  t.value = '';
+  (clMsgs = clMsgs || []).push({ de: 'lucas', texto: q, created_at: new Date().toISOString() });
+  clDigitando = true;
+  clMarcarLida();
+  iaRedesenhar(true);
+  try {
+    const j = await ia('conversa', { texto: q });
+    if (j.mensagem) clMsgs.push(j.mensagem);
+    if (j.notas && j.notas.length) toast(`${CL_NOME} anotou: ${j.notas[0]}${j.notas.length > 1 ? ` (+${j.notas.length - 1})` : ''}`);
+  } catch (e) {
+    clMsgs.push({ de: 'cleanerson', texto: semChave(e.message) ? 'Ainda não estou ligado: falta a chave da API do Claude.' : `Ops, travei aqui (${e.message}). Tenta de novo?`, created_at: new Date().toISOString() });
+  } finally { clDigitando = false; iaRedesenhar(true); }
+}
+
+/** Abriu a conversa: o recado pendente conta como lido. */
+function clMarcarLida() {
+  if (!clPendente) return;
+  const id = clPendente.id;
+  clPendente = null;
+  clPintarBolha();
+  fecharBalao();
+  clPatch(id, { lida_em: new Date().toISOString() }).catch(() => {});
+}
+
+// ---------------------------------------------------------------- bolinha e balao
+
 function assistenteNaFolha() {
   const f = $('#folha');
-  return f && !f.classList.contains('hidden') && $('#folha-titulo').textContent === 'Assistente';
+  return f && !f.classList.contains('hidden') && $('#folha-titulo').textContent === CL_NOME;
 }
 function iaRedesenhar(rolarAoFim) {
   if (assistenteNaFolha()) {
@@ -670,17 +719,116 @@ function iaRedesenhar(rolarAoFim) {
   if (rolarAoFim) window.scrollTo(0, document.body.scrollHeight);
 }
 function abrirAssistente() {
-  abrirFolha('Assistente', desenharAssistente);
+  fecharBalao();
+  abrirFolha(CL_NOME, desenharAssistente);
   const corpo = $('#folha-corpo');
   corpo.scrollTop = corpo.scrollHeight;
-  setTimeout(() => { const t = $('#ia-pergunta'); if (t) t.focus(); }, 350);
+  // o recado aparece na conversa; recarrega para pegar a versao do banco
+  if (clPendente) { clCarregar().then(() => { clMarcarLida(); iaRedesenhar(true); }).catch(() => {}); }
+  else if (clMsgs) clCarregar().then(() => iaRedesenhar(true)).catch(() => {});
 }
 function ligarBolhaIa() {
   if ($('#ia-bolha')) return;
   const b = el('button');
   b.id = 'ia-bolha';
-  b.setAttribute('aria-label', 'Assistente');
-  b.appendChild(icone('ia', 'currentColor', 26));
+  b.setAttribute('aria-label', CL_NOME);
+  b.appendChild(clAvatar(54));
+  b.appendChild(el('span', 'cl-ponto'));
   b.onclick = abrirAssistente;
   document.body.appendChild(b);
+}
+function clPintarBolha() {
+  const b = $('#ia-bolha');
+  if (b) b.classList.toggle('tem-recado', !!clPendente);
+}
+
+function fecharBalao() {
+  const v = $('#cl-balao');
+  if (!v) return;
+  v.classList.add('saindo');
+  setTimeout(() => v.remove(), 220);
+}
+/** Balao saindo da bolinha. `texto` null = tres pontinhos (ele esta escrevendo). */
+function mostrarBalao(texto) {
+  let v = $('#cl-balao');
+  if (!v) {
+    v = el('div');
+    v.id = 'cl-balao';
+    document.body.appendChild(v);
+  }
+  v.className = '';
+  v.innerHTML = '';
+  const cab = el('div', 'cl-balao-cab');
+  cab.appendChild(el('b', null, CL_NOME));
+  const x = el('button', 'ghost', '×');
+  x.setAttribute('aria-label', 'Fechar');
+  x.onclick = (e) => { e.stopPropagation(); fecharBalao(); };
+  cab.appendChild(x);
+  v.appendChild(cab);
+  if (texto == null) {
+    const d = el('div', 'cl-digitando');
+    for (let i = 0; i < 3; i++) d.appendChild(el('span'));
+    v.appendChild(d);
+  } else {
+    const limpo = separarPropostas(texto).texto;
+    v.appendChild(el('div', 'cl-balao-texto', limpo));
+    v.appendChild(el('div', 'cl-balao-acao', 'Toque para responder'));
+  }
+  v.onclick = abrirAssistente;
+}
+
+/**
+ * Visita: avisa o servidor que o app abriu (e o que o Cleanerson usa para saber se o Lucas sumiu).
+ * Se ele tiver recado, o balao sobe. Sumido ha 2 dias ou mais, os tres pontinhos aparecem enquanto
+ * ele escreve. No maximo uma visita a cada 20 minutos.
+ */
+async function clVisita() {
+  if (!sessao || Date.now() - clUltimaVisita < 20 * 60_000) return;
+  clUltimaVisita = Date.now();
+  let antes = 0;
+  try { antes = Number(localStorage.getItem('cl_visita') || 0); localStorage.setItem('cl_visita', String(Date.now())); } catch (_) { /* sem storage: sem pontinhos */ }
+  const sumiu = antes && Date.now() - antes >= 2 * DIA_MS;
+  let respondeu = false;
+  if (sumiu) setTimeout(() => { if (!respondeu && !assistenteNaFolha()) mostrarBalao(null); }, 900);
+  try {
+    const j = await ia('abrir');
+    clPendente = j && j.mensagem && !j.mensagem.lida_em ? j.mensagem : null;
+  } catch (_) { clPendente = null; }
+  respondeu = true;
+  clPintarBolha();
+  if (clPendente && !assistenteNaFolha()) setTimeout(() => mostrarBalao(clPendente.texto), sumiu ? 0 : 1200);
+  else if (sumiu) fecharBalao();
+}
+
+// ---------------------------------------------------------------- anotacoes (em Ajustes)
+
+async function desenharNotasCleanerson(caixa) {
+  caixa.appendChild(el('h3', null, `O que o ${CL_NOME} anotou`));
+  caixa.appendChild(el('div', 'sub', 'Ele anota sozinho o que aprende conversando. Apague o que estiver errado.'));
+  const lista = el('div', 'card');
+  lista.appendChild(el('div', 'esq-linha'));
+  caixa.appendChild(lista);
+  let notas = [];
+  try { notas = await buscar('assistant_notes', 'deleted_at=is.null&order=created_at.desc&limit=200') || []; } catch (e) { lista.innerHTML = ''; lista.appendChild(el('div', 'sub', `Não carregou: ${e.message}`)); return; }
+  lista.innerHTML = '';
+  if (!notas.length) { lista.appendChild(el('div', 'sub', 'Nada anotado ainda.')); return; }
+  const apagar = async (ids) => {
+    const agora = new Date().toISOString();
+    await api(`assistant_notes?id=in.(${ids.join(',')})`, { method: 'PATCH', body: JSON.stringify({ deleted_at: agora, updated_at: agora }) });
+  };
+  notas.forEach((n) => {
+    const l = el('div', 'linha-cheia cl-nota');
+    l.appendChild(el('div', null, n.texto));
+    const x = el('button', 'ghost', '×');
+    x.setAttribute('aria-label', 'Apagar anotação');
+    x.onclick = async () => { try { await apagar([n.id]); l.remove(); } catch (e) { toast(e.message, true); } };
+    l.appendChild(x);
+    lista.appendChild(l);
+  });
+  const tudo = el('button', 'mini', 'Limpar tudo');
+  tudo.onclick = async () => {
+    if (!confirm(`Apagar todas as anotações do ${CL_NOME}?`)) return;
+    try { await apagar(notas.map((n) => n.id)); lista.innerHTML = ''; lista.appendChild(el('div', 'sub', 'Nada anotado ainda.')); } catch (e) { toast(e.message, true); }
+  };
+  caixa.appendChild(tudo);
 }

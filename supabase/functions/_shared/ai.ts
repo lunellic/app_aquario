@@ -36,7 +36,7 @@ type Turn = { role: "user" | "assistant"; content: string };
  * Conversa com varios turnos. O contexto vai no primeiro turno do usuario. `opts.web` liga a busca
  * na web (para pesquisar um produto novo); se a API recusar a ferramenta, tenta de novo sem ela.
  */
-export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: number, opts: { model?: string; web?: boolean } = {}): Promise<string> {
+export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: number, opts: { model?: string; web?: boolean; persona?: string; buscas?: number } = {}): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("ANTHROPIC_API_KEY não configurada nas Edge Functions.");
   const model = opts.model || Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
@@ -50,9 +50,10 @@ export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: 
       body: JSON.stringify({
         model,
         max_tokens: Math.min(maxTokens, 2500),
-        system: SYSTEM_PROMPT,
+        // a persona (Cleanerson) vem antes; as regras fixas do consultor continuam valendo
+        system: opts.persona ? `${opts.persona}\n\n${SYSTEM_PROMPT}` : SYSTEM_PROMPT,
         messages: msgs,
-        ...(web ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 2 }] } : {}),
+        ...(web ? { tools: [{ type: "web_search_20250305", name: "web_search", max_uses: opts.buscas ?? 2 }] } : {}),
       }),
     });
     const body = await res.json().catch(() => ({}));
