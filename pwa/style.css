@@ -935,3 +935,63 @@ header:not(.rolou) { background: transparent; -webkit-backdrop-filter: none; bac
 @media (prefers-reduced-motion: reduce) {
   #ia-bolha.tem-recado, #cl-balao, .cl-digitando span { animation: none; }
 }
+
+/* ================================================================ v1.1.1: janelinha flutuante do Cleanerson */
+#cl-janela {
+  position: fixed; right: 12px; bottom: calc(var(--safe-b) + 144px); z-index: 19;
+  width: min(400px, calc(100vw - 24px));
+  height: min(560px, calc(100dvh - var(--safe-t) - var(--safe-b) - 170px));
+  display: flex; flex-direction: column; overflow: hidden;
+  background: #0E1F3A; border: 1px solid rgba(178, 163, 255, 0.28); border-radius: 24px 24px 8px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.2);
+  transform-origin: calc(100% - 28px) calc(100% + 60px);
+  animation: cl-janela-in 0.3s cubic-bezier(.2, 1.15, .4, 1);
+  transition: transform 0.15s;
+}
+#cl-janela.hidden { display: none; }
+#cl-janela.saindo { animation: cl-janela-out 0.2s ease-in forwards; }
+#cl-janela.com-teclado { height: auto; min-height: 220px; border-radius: 24px; }
+@keyframes cl-janela-in { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@keyframes cl-janela-out { to { opacity: 0; transform: scale(0.5); } }
+.cl-j-cab {
+  display: flex; align-items: center; gap: 10px; padding: 10px 8px 10px 14px; flex: none;
+  background: linear-gradient(180deg, #16305A, #122849); border-bottom: 1px solid #1F3A63;
+  touch-action: none; cursor: grab;
+}
+.cl-j-titulo { flex: 1; display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.cl-j-titulo b { font-size: 16px; }
+.cl-j-titulo span { font-size: 12.5px; color: #B2A3FF; }
+button.cl-j-fechar {
+  width: 46px; height: 46px; min-height: 0; padding: 0; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.08); border: none; color: var(--creme); flex: none;
+}
+button.cl-j-fechar:active { background: rgba(255, 255, 255, 0.16); }
+.cl-j-corpo {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 14px 12px 8px; display: flex; flex-direction: column; gap: 8px;
+}
+.cl-j-corpo .esq-linha { margin: 4px 0; }
+.cl-j-corpo .cl-msg { max-width: 84%; font-size: 15px; }
+.cl-j-corpo .proposta { margin-left: 34px; }
+.cl-j-pe {
+  flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px 10px;
+  border-top: 1px solid #1F3A63; background: #0C1B33;
+}
+.cl-j-pe textarea {
+  flex: 1; resize: none; min-height: 42px; max-height: 110px; padding: 10px 14px; border-radius: 21px;
+  font-size: 16px; line-height: 1.35; background: #13284A; border: 1px solid #23436F; color: var(--creme);
+}
+button.cl-enviar {
+  width: 42px; height: 42px; min-height: 0; padding: 0; border-radius: 50%; flex: none; display: grid; place-items: center;
+  background: linear-gradient(155deg, #9078FF, #5B45E0); color: #fff; border: none;
+}
+button.cl-enviar:active { transform: scale(0.92); }
+/* com a janela aberta, a bolinha mostra a seta de fechar por cima do rostinho */
+#ia-bolha .cl-seta {
+  position: absolute; inset: 0; border-radius: 50%; display: grid; place-items: center; color: #fff;
+  background: rgba(10, 22, 44, 0.72); opacity: 0; transform: rotate(-90deg); transition: opacity 0.2s, transform 0.25s;
+}
+#ia-bolha.janela-aberta .cl-seta { opacity: 1; transform: none; }
+#ia-bolha.janela-aberta .cl-ponto { transform: scale(0); }
+#cl-janela:not(.hidden) ~ #cl-balao { display: none; }
+@media (prefers-reduced-motion: reduce) { #cl-janela, #cl-janela.saindo { animation: none; } }

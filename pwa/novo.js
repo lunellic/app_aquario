@@ -69,6 +69,8 @@ function lugarAtual() {
 /** Vai para um destino da gaveta (ou de um atalho). */
 function irPara(id) {
   fecharGaveta();
+  // Cleanerson nao tem tela propria: abre a janelinha flutuante
+  if (id === 'ia') { clAbrir(); return; }
   if (['painel', 'registrar', 'financas', 'graficos'].includes(id)) { abrirAba(id); return; }
   if (id === 'rotinas') rotVista = 'lista';
   mAba = id;
@@ -596,24 +598,120 @@ function clHora(isoTxt) {
   return hoje ? hhmm(d.getTime()) : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${hhmm(d.getTime())}`;
 }
 
-function desenharAssistente(caixa) {
-  const topo = el('div', 'cl-topo');
-  topo.appendChild(clAvatar(44));
-  // o nome ja esta no titulo da folha
-  const nome = el('div', 'sub', clDigitando ? 'digitando…' : 'seu amigo aquarista, de olho no Luluco Reef');
-  topo.appendChild(nome);
-  caixa.appendChild(topo);
+/*
+ * v1.1.1: a conversa e uma janelinha flutuante que sai da bolinha, e nao mais uma folha de tela
+ * inteira (o Lucas achou ruim de mexer e de fechar). Fecha pela seta grande no topo, tocando de novo
+ * na bolinha ou arrastando o topo para baixo. So as mensagens rolam; a caixa de escrever fica fixa
+ * no pe e sobe junto com o teclado do iPhone.
+ */
+const clAberta = () => { const j = $('#cl-janela'); return !!j && !j.classList.contains('hidden'); };
 
-  const chat = el('div', 'chat cl-chat');
-  if (clMsgs === null) {
-    for (let i = 0; i < 3; i++) chat.appendChild(el('div', 'esq-linha'));
-    clCarregar().then(() => iaRedesenhar(true)).catch((e) => { clMsgs = []; toast(`Não carregou a conversa: ${e.message}`, true); iaRedesenhar(); });
-  } else if (!clMsgs.length) {
-    chat.appendChild(clBalaoMsg({ de: 'cleanerson', texto: 'E aí, Lucas! Sou o Cleanerson. Fico de olho no aquário com você: pode me perguntar qualquer coisa, me contar o que comprou ou pedir para mudar uma rotina.', created_at: new Date().toISOString() }));
+function clMontarJanela() {
+  if ($('#cl-janela')) return $('#cl-janela');
+  const j = el('div');
+  j.id = 'cl-janela';
+  j.className = 'hidden';
+  j.setAttribute('role', 'dialog');
+  j.setAttribute('aria-label', `Conversa com o ${CL_NOME}`);
+
+  const cab = el('div', 'cl-j-cab');
+  cab.appendChild(clAvatar(38));
+  const tx = el('div', 'cl-j-titulo');
+  tx.appendChild(el('b', null, CL_NOME));
+  const st = el('span', null, 'seu amigo aquarista');
+  st.id = 'cl-status';
+  tx.appendChild(st);
+  cab.appendChild(tx);
+  const x = el('button', 'cl-j-fechar');
+  x.setAttribute('aria-label', 'Fechar conversa');
+  x.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  x.onclick = clFechar;
+  cab.appendChild(x);
+  // arrastar o topo para baixo fecha
+  let y0 = null;
+  cab.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; y0 = e.clientY; cab.setPointerCapture(e.pointerId); });
+  cab.addEventListener('pointermove', (e) => { if (y0 == null) return; const dy = Math.max(0, e.clientY - y0); j.style.transform = `translateY(${dy}px)`; });
+  const solta = (e) => { if (y0 == null) return; const dy = e.clientY - y0; y0 = null; j.style.transform = ''; if (dy > 70) clFechar(); };
+  cab.addEventListener('pointerup', solta);
+  cab.addEventListener('pointercancel', solta);
+  j.appendChild(cab);
+
+  const corpo = el('div', 'cl-j-corpo');
+  corpo.id = 'cl-corpo';
+  j.appendChild(corpo);
+
+  const pe = el('div', 'cl-j-pe');
+  const t = document.createElement('textarea');
+  t.id = 'ia-pergunta';
+  t.rows = 1;
+  t.placeholder = 'Mensagem';
+  t.setAttribute('enterkeyhint', 'send');
+  t.addEventListener('input', () => { t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 110)}px`; });
+  t.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); clEnviar(t); } });
+  const b = el('button', 'cl-enviar');
+  b.setAttribute('aria-label', 'Enviar');
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none"><path d="M5 12h13M13 6l6 6-6 6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  b.onclick = () => clEnviar(t);
+  pe.append(t, b);
+  j.appendChild(pe);
+  document.body.appendChild(j);
+
+  // teclado do iPhone: a janela sobe junto e encolhe para caber
+  const vv = window.visualViewport;
+  if (vv) {
+    const ajusta = () => {
+      if (!clAberta()) return;
+      const kb = window.innerHeight - vv.height - vv.offsetTop;
+      if (kb > 80) { j.style.bottom = `${kb + 8}px`; j.style.maxHeight = `${vv.height - 24}px`; j.classList.add('com-teclado'); }
+      else { j.style.bottom = ''; j.style.maxHeight = ''; j.classList.remove('com-teclado'); }
+      const c = $('#cl-corpo'); if (c) c.scrollTop = c.scrollHeight;
+    };
+    vv.addEventListener('resize', ajusta);
+    vv.addEventListener('scroll', ajusta);
   }
-  (clMsgs || []).forEach((m) => {
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && clAberta()) clFechar(); });
+  return j;
+}
+
+function clAbrir() {
+  fecharBalao();
+  const j = clMontarJanela();
+  j.classList.remove('hidden', 'saindo');
+  const b = $('#ia-bolha');
+  if (b) b.classList.add('janela-aberta');
+  clRender(true);
+  // o recado aparece na conversa; recarrega para pegar a versao do banco
+  clCarregar().then(() => { clMarcarLida(); clRender(true); }).catch((e) => { if (clMsgs === null) { clMsgs = []; toast(`Não carregou a conversa: ${e.message}`, true); clRender(); } });
+}
+function clFechar() {
+  const j = $('#cl-janela');
+  if (!j || j.classList.contains('hidden')) return;
+  const t = $('#ia-pergunta'); if (t) t.blur();
+  j.classList.add('saindo');
+  const b = $('#ia-bolha');
+  if (b) b.classList.remove('janela-aberta');
+  setTimeout(() => { j.classList.add('hidden'); j.classList.remove('saindo'); j.style.bottom = ''; j.style.maxHeight = ''; }, 200);
+}
+const abrirAssistente = () => (clAberta() ? clFechar() : clAbrir());
+// a tela "Cleanerson" da gaveta tambem so abre a janelinha
+function desenharAssistente(caixa) {
+  caixa.appendChild(el('div', 'sub', `A conversa com o ${CL_NOME} abre na bolinha do canto.`));
+  setTimeout(clAbrir, 50);
+}
+
+function clRender(rolarAoFim) {
+  const corpo = $('#cl-corpo');
+  if (!corpo) return;
+  const st = $('#cl-status');
+  if (st) st.textContent = clDigitando ? 'digitando…' : 'seu amigo aquarista';
+  corpo.innerHTML = '';
+  if (clMsgs === null) { for (let i = 0; i < 3; i++) corpo.appendChild(el('div', 'esq-linha')); return; }
+  if (!clMsgs.length) {
+    corpo.appendChild(clBalaoMsg({ de: 'cleanerson', texto: 'E aí, Lucas! Sou o Cleanerson. Fico de olho no aquário com você: pode me perguntar qualquer coisa, me contar o que comprou ou pedir para mudar uma rotina.', created_at: new Date().toISOString() }));
+  }
+  clMsgs.forEach((m) => {
     const sep = separarPropostas(m.texto);
-    chat.appendChild(clBalaoMsg({ ...m, texto: sep.texto }));
+    corpo.appendChild(clBalaoMsg({ ...m, texto: sep.texto }));
     sep.propostas.forEach((p, j) => {
       const plano = planoDaProposta(p);
       if (!plano) return;
@@ -630,42 +728,34 @@ function desenharAssistente(caixa) {
             await plano[1]();
             m.acoes_feitas = { ...feitas, [j]: 'feito' };
             await clPatch(m.id, { acoes_feitas: m.acoes_feitas });
-            await recarregar(); iaRedesenhar(); toast('Feito.');
+            await recarregar(); clRender(); toast('Feito.');
           } catch (e) { toast(`Não salvou: ${e.message}`, true); } finally { ocupado(false); }
         };
         const nao = el('button', null, 'Não');
-        nao.onclick = () => { m.acoes_feitas = { ...feitas, [j]: 'recusado' }; clPatch(m.id, { acoes_feitas: m.acoes_feitas }).catch(() => {}); iaRedesenhar(); };
+        nao.onclick = () => { m.acoes_feitas = { ...feitas, [j]: 'recusado' }; clPatch(m.id, { acoes_feitas: m.acoes_feitas }).catch(() => {}); clRender(); };
         linha.append(sim, nao);
         cx.appendChild(linha);
       }
-      chat.appendChild(cx);
+      corpo.appendChild(cx);
     });
   });
   if (clDigitando) {
     const d = el('div', 'cl-linha cl-dele');
-    d.appendChild(clAvatar(28));
+    d.appendChild(clAvatar(26));
     const b = el('div', 'cl-msg cl-digitando');
     for (let i = 0; i < 3; i++) b.appendChild(el('span'));
     d.appendChild(b);
-    chat.appendChild(d);
+    corpo.appendChild(d);
   }
-  caixa.appendChild(chat);
-
-  const ent = el('div', 'chat-entrada');
-  const t = document.createElement('textarea');
-  t.id = 'ia-pergunta';
-  t.rows = 1;
-  t.placeholder = `Fala com o ${CL_NOME}`;
-  const b = el('button', 'primary', 'Enviar');
-  b.onclick = () => clEnviar(t);
-  ent.append(t, b);
-  caixa.appendChild(ent);
+  if (rolarAoFim) corpo.scrollTop = corpo.scrollHeight;
 }
+const iaRedesenhar = (rolarAoFim) => clRender(rolarAoFim);
+const assistenteNaFolha = clAberta;
 
 function clBalaoMsg(m) {
   const dele = m.de !== 'lucas';
   const linha = el('div', `cl-linha ${dele ? 'cl-dele' : 'cl-meu'}`);
-  if (dele) linha.appendChild(clAvatar(28));
+  if (dele) linha.appendChild(clAvatar(26));
   const b = el('div', 'cl-msg');
   b.appendChild(el('div', 'cl-texto', m.texto));
   b.appendChild(el('div', 'cl-hora', clHora(m.created_at)));
@@ -677,17 +767,18 @@ async function clEnviar(t) {
   const q = t.value.trim();
   if (!q || clDigitando) return;
   t.value = '';
+  t.style.height = '';
   (clMsgs = clMsgs || []).push({ de: 'lucas', texto: q, created_at: new Date().toISOString() });
   clDigitando = true;
   clMarcarLida();
-  iaRedesenhar(true);
+  clRender(true);
   try {
     const j = await ia('conversa', { texto: q });
     if (j.mensagem) clMsgs.push(j.mensagem);
     if (j.notas && j.notas.length) toast(`${CL_NOME} anotou: ${j.notas[0]}${j.notas.length > 1 ? ` (+${j.notas.length - 1})` : ''}`);
   } catch (e) {
     clMsgs.push({ de: 'cleanerson', texto: semChave(e.message) ? 'Ainda não estou ligado: falta a chave da API do Claude.' : `Ops, travei aqui (${e.message}). Tenta de novo?`, created_at: new Date().toISOString() });
-  } finally { clDigitando = false; iaRedesenhar(true); }
+  } finally { clDigitando = false; clRender(true); }
 }
 
 /** Abriu a conversa: o recado pendente conta como lido. */
@@ -702,41 +793,21 @@ function clMarcarLida() {
 
 // ---------------------------------------------------------------- bolinha e balao
 
-function assistenteNaFolha() {
-  const f = $('#folha');
-  return f && !f.classList.contains('hidden') && $('#folha-titulo').textContent === CL_NOME;
-}
-function iaRedesenhar(rolarAoFim) {
-  if (assistenteNaFolha()) {
-    const c = $('#folha-conteudo');
-    c.innerHTML = '';
-    desenharAssistente(c);
-    const corpo = $('#folha-corpo');
-    if (rolarAoFim) corpo.scrollTop = corpo.scrollHeight;
-    return;
-  }
-  desenharMais();
-  if (rolarAoFim) window.scrollTo(0, document.body.scrollHeight);
-}
-function abrirAssistente() {
-  fecharBalao();
-  abrirFolha(CL_NOME, desenharAssistente);
-  const corpo = $('#folha-corpo');
-  corpo.scrollTop = corpo.scrollHeight;
-  // o recado aparece na conversa; recarrega para pegar a versao do banco
-  if (clPendente) { clCarregar().then(() => { clMarcarLida(); iaRedesenhar(true); }).catch(() => {}); }
-  else if (clMsgs) clCarregar().then(() => iaRedesenhar(true)).catch(() => {});
-}
 function ligarBolhaIa() {
   if ($('#ia-bolha')) return;
   const b = el('button');
   b.id = 'ia-bolha';
   b.setAttribute('aria-label', CL_NOME);
   b.appendChild(clAvatar(54));
+  // com a janela aberta, a bolinha vira a seta de fechar
+  const seta = el('span', 'cl-seta');
+  seta.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  b.appendChild(seta);
   b.appendChild(el('span', 'cl-ponto'));
   b.onclick = abrirAssistente;
   document.body.appendChild(b);
 }
+
 function clPintarBolha() {
   const b = $('#ia-bolha');
   if (b) b.classList.toggle('tem-recado', !!clPendente);
