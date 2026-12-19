@@ -127,7 +127,10 @@ Deno.serve(async (req) => {
       const ctx = await loadCtx(db, null, now);
       const { data: notas } = await db.from("assistant_notes").select("texto").is("deleted_at", null).order("created_at").limit(80);
       const context = `${summarize(ctx, now, { ids: true })}\n${notasNoContexto(notas ?? [])}\n\nCOMO RESPONDER NO CHAT:\n${CHAT_RULES_CLEANERSON}`;
-      const bruto = await askClaudeTurns(context, merged, 1500, { model: smartModel(), web: true, persona: PERSONA });
+      // Busca na web so quando o assunto pede (produto novo, marca, novidade). Buscar em toda mensagem
+      // deixava a resposta lenta e, as vezes, cortada no meio.
+      const precisaWeb = /compr(ei|ar|ou)|produto novo|marca|novidade|pesquis|internet|bula|link|site|loja/i.test(texto);
+      const bruto = await askClaudeTurns(context, merged, 1200, { model: smartModel(), web: precisaWeb, buscas: 2, persona: PERSONA });
       const sep = separarNotas(bruto);
       if (sep.notas.length) await db.from("assistant_notes").insert(sep.notas.map((t) => ({ user_id: userId, texto: t })));
       const { data: resp, error: e2 } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", texto: sep.texto || "Hmm, me perdi aqui. Pode repetir?", lida_em: agora }).select("*").single();

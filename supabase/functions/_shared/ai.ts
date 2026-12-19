@@ -40,7 +40,7 @@ export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: 
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("ANTHROPIC_API_KEY não configurada nas Edge Functions.");
   const model = opts.model || Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
-  const msgs = turns.map((t, i) => (i === 0 ? { role: t.role, content: `DADOS REGISTRADOS NO APP:\n${context}\n\nPEDIDO:\n${t.content}` } : t));
+  const msgs: { role: string; content: unknown }[] = turns.map((t, i) => (i === 0 ? { role: t.role, content: `DADOS REGISTRADOS NO APP:\n${context}\n\nPEDIDO:\n${t.content}` } : t));
   // a conversa precisa comecar pelo usuario e alternar
   if (msgs[0]?.role !== "user") msgs.unshift({ role: "user", content: `DADOS REGISTRADOS NO APP:\n${context}` });
   const call = async (web: boolean) => {
@@ -59,10 +59,21 @@ export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: 
     const body = await res.json().catch(() => ({}));
     return { res, body };
   };
-  let { res, body } = await call(!!opts.web);
-  if (!res.ok && opts.web && res.status === 400) ({ res, body } = await call(false));
+  const web = !!opts.web;
+  let { res, body } = await call(web);
+  if (!res.ok && web && res.status === 400) ({ res, body } = await call(false));
   if (!res.ok) throw new Error(`Anthropic ${res.status}: ${body?.error?.message ?? "erro"}`);
-  const text = (body.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("").trim();
+  const pedacos = (b: { content?: { type: string; text?: string }[] }) => (b.content ?? []).filter((x) => x.type === "text").map((x) => x.text ?? "").join("");
+  let text = pedacos(body);
+  // Com busca na web a API pode parar no meio ("pause_turn") e esperar que a gente continue.
+  // Antes isso cortava a resposta do Cleanerson no meio da frase.
+  for (let i = 0; i < 3 && body.stop_reason === "pause_turn"; i++) {
+    msgs.push({ role: "assistant", content: body.content });
+    ({ res, body } = await call(web));
+    if (!res.ok) break;
+    text += pedacos(body);
+  }
+  text = text.trim();
   if (!text) throw new Error("A IA devolveu resposta vazia.");
   return text;
 }

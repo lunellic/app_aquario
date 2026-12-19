@@ -656,27 +656,70 @@ function clMontarJanela() {
   j.appendChild(pe);
   document.body.appendChild(j);
 
-  // teclado do iPhone: a janela sobe junto e encolhe para caber
+  // Teclado do iPhone: em vez de empurrar a pagina inteira (e a barra de baixo junto), a janela
+  // ocupa exatamente o espaco que sobra acima do teclado, como no WhatsApp.
   const vv = window.visualViewport;
   if (vv) {
-    const ajusta = () => {
-      if (!clAberta()) return;
-      const kb = window.innerHeight - vv.height - vv.offsetTop;
-      if (kb > 80) { j.style.bottom = `${kb + 8}px`; j.style.maxHeight = `${vv.height - 24}px`; j.classList.add('com-teclado'); }
-      else { j.style.bottom = ''; j.style.maxHeight = ''; j.classList.remove('com-teclado'); }
-      const c = $('#cl-corpo'); if (c) c.scrollTop = c.scrollHeight;
-    };
-    vv.addEventListener('resize', ajusta);
-    vv.addEventListener('scroll', ajusta);
+    vv.addEventListener('resize', clAjustarTeclado);
+    vv.addEventListener('scroll', clAjustarTeclado);
   }
+  t.addEventListener('focus', () => { setTimeout(clAjustarTeclado, 60); setTimeout(clAjustarTeclado, 350); });
+  t.addEventListener('blur', () => setTimeout(clAjustarTeclado, 120));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && clAberta()) clFechar(); });
   return j;
+}
+
+let clSafeTop = null;
+function clAjustarTeclado() {
+  const j = $('#cl-janela');
+  const vv = window.visualViewport;
+  if (!j || !vv || !clAberta()) return;
+  if (clSafeTop == null) {
+    const sonda = el('div');
+    sonda.style.cssText = 'position:fixed;top:0;height:var(--safe-t);width:1px;visibility:hidden';
+    document.body.appendChild(sonda);
+    clSafeTop = sonda.offsetHeight || 0;
+    sonda.remove();
+  }
+  const teclado = window.innerHeight - vv.height > 120 && document.activeElement && document.activeElement.id === 'ia-pergunta';
+  document.documentElement.classList.toggle('cl-teclado', !!teclado);
+  if (teclado) {
+    const topo = vv.offsetTop + Math.max(clSafeTop, 8) + 4;
+    j.style.top = `${topo}px`;
+    j.style.bottom = 'auto';
+    j.style.height = `${vv.height - (topo - vv.offsetTop) - 8}px`;
+  } else {
+    j.style.top = ''; j.style.bottom = ''; j.style.height = '';
+  }
+  const c = $('#cl-corpo'); if (c) c.scrollTop = c.scrollHeight;
+}
+
+// Com a janela aberta a pagina de tras fica parada: nao rola nem sobe com o teclado, e os campos
+// dela saem da navegacao do teclado (as setinhas ^ v do iPhone ficam sem para onde ir).
+let clScrollGuardado = 0;
+function clPrenderPagina(prender) {
+  const app = $('#app');
+  const html = document.documentElement;
+  if (prender) {
+    if (html.classList.contains('cl-preso')) return;
+    clScrollGuardado = window.scrollY;
+    html.classList.add('cl-preso');
+    document.body.style.top = `-${clScrollGuardado}px`;
+    if (app) app.inert = true;
+  } else {
+    if (!html.classList.contains('cl-preso')) return;
+    html.classList.remove('cl-preso', 'cl-teclado');
+    document.body.style.top = '';
+    if (app) app.inert = false;
+    window.scrollTo(0, clScrollGuardado);
+  }
 }
 
 function clAbrir() {
   fecharBalao();
   const j = clMontarJanela();
   j.classList.remove('hidden', 'saindo');
+  clPrenderPagina(true);
   const b = $('#ia-bolha');
   if (b) b.classList.add('janela-aberta');
   clRender(true);
@@ -690,7 +733,7 @@ function clFechar() {
   j.classList.add('saindo');
   const b = $('#ia-bolha');
   if (b) b.classList.remove('janela-aberta');
-  setTimeout(() => { j.classList.add('hidden'); j.classList.remove('saindo'); j.style.bottom = ''; j.style.maxHeight = ''; }, 200);
+  setTimeout(() => { j.classList.add('hidden'); j.classList.remove('saindo'); j.style.top = ''; j.style.bottom = ''; j.style.height = ''; clPrenderPagina(false); }, 200);
 }
 const abrirAssistente = () => (clAberta() ? clFechar() : clAbrir());
 // a tela "Cleanerson" da gaveta tambem so abre a janelinha
@@ -757,10 +800,41 @@ function clBalaoMsg(m) {
   const linha = el('div', `cl-linha ${dele ? 'cl-dele' : 'cl-meu'}`);
   if (dele) linha.appendChild(clAvatar(26));
   const b = el('div', 'cl-msg');
-  b.appendChild(el('div', 'cl-texto', m.texto));
+  b.appendChild(dele ? clFormatar(m.texto) : el('div', 'cl-texto', m.texto));
   b.appendChild(el('div', 'cl-hora', clHora(m.created_at)));
   linha.appendChild(b);
   return linha;
+}
+
+/**
+ * Resposta dele em paragrafos, com **negrito** e listas curtas ("- item"). O texto e escapado antes:
+ * so esses tres formatos viram HTML.
+ */
+function clFormatar(texto) {
+  const caixa = el('div', 'cl-texto cl-fmt');
+  const esc = (t) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const inline = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|\s)\*(?!\s)(.+?)\*(?=\s|$|[.,!?])/g, '$1<i>$2</i>');
+  String(texto || '').replace(/\r/g, '').split(/\n{2,}/).forEach((bloco) => {
+    const linhas = bloco.split('\n').filter((l) => l.trim());
+    if (!linhas.length) return;
+    let ul = null;
+    let p = null;
+    linhas.forEach((l) => {
+      const item = /^\s*(?:[-•*]|\d+[.)])\s+(.*)$/.exec(l);
+      if (item) {
+        if (!ul) { ul = document.createElement('ul'); caixa.appendChild(ul); p = null; }
+        const li = document.createElement('li');
+        li.innerHTML = inline(item[1]);
+        ul.appendChild(li);
+      } else {
+        ul = null;
+        const limpa = l.replace(/^#+\s*/, '');
+        if (!p) { p = document.createElement('p'); caixa.appendChild(p); p.innerHTML = inline(limpa); }
+        else p.innerHTML += `<br>${inline(limpa)}`;
+      }
+    });
+  });
+  return caixa;
 }
 
 async function clEnviar(t) {
@@ -841,7 +915,7 @@ function mostrarBalao(texto) {
     for (let i = 0; i < 3; i++) d.appendChild(el('span'));
     v.appendChild(d);
   } else {
-    const limpo = separarPropostas(texto).texto;
+    const limpo = separarPropostas(texto).texto.replace(/\*\*(.+?)\*\*/g, '$1').replace(/\n{2,}/g, ' ');
     v.appendChild(el('div', 'cl-balao-texto', limpo));
     v.appendChild(el('div', 'cl-balao-acao', 'Toque para responder'));
   }

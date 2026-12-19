@@ -995,3 +995,17 @@ button.cl-enviar:active { transform: scale(0.92); }
 #ia-bolha.janela-aberta .cl-ponto { transform: scale(0); }
 #cl-janela:not(.hidden) ~ #cl-balao { display: none; }
 @media (prefers-reduced-motion: reduce) { #cl-janela, #cl-janela.saindo { animation: none; } }
+
+/* ================================================================ v1.1.2: chat do Cleanerson mais usavel */
+/* pagina de tras parada enquanto a conversa esta aberta */
+html.cl-preso body { position: fixed; left: 0; right: 0; overflow: hidden; }
+/* com o teclado aberto a janela ocupa o espaco acima dele; barra e bolinha saem do caminho */
+html.cl-teclado nav#abas, html.cl-teclado #ia-bolha { visibility: hidden; }
+html.cl-teclado #cl-janela { border-radius: 22px; min-height: 0; animation: none; }
+/* resposta em paragrafos, com negrito e listas curtas */
+.cl-fmt { white-space: normal; }
+.cl-fmt p { margin: 0 0 9px; }
+.cl-fmt p:last-child, .cl-fmt ul:last-child { margin-bottom: 0; }
+.cl-fmt ul { margin: 0 0 9px; padding-left: 18px; }
+.cl-fmt li { margin: 3px 0; }
+.cl-fmt b { color: #fff; font-weight: 700; }
