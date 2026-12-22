@@ -341,11 +341,10 @@ private fun MainScaffold(vm: MainViewModel, nav: Nav) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.radialGradient(
                 listOf(Luluco.Royal.copy(alpha = 0.10f), Color.Transparent),
                 center = androidx.compose.ui.geometry.Offset(1500f, 0f), radius = 800f)))
-            // o aviso ocupa uma faixa propria embaixo: a lista encolhe e nenhum botao fica escondido atras dele
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().focusRequester(sink).focusable().padding(horizontal = 18.dp, vertical = 14.dp)) { ScreenContent(vm, nav) }
-                AvisoComDesfazer(vm, Modifier.align(Alignment.CenterHorizontally))
-            }
+            // v1.0.2: o aviso sobe por cima da tela, so ele. Antes ele abria uma faixa propria embaixo: a
+            // tela encolhia e sobrava uma tarja escura em volta do aviso (o Lucas nao quer isso).
+            Box(Modifier.fillMaxSize().focusRequester(sink).focusable().padding(horizontal = 18.dp, vertical = 14.dp)) { ScreenContent(vm, nav) }
+            AvisoComDesfazer(vm, Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp))
             Drawer(vm, menuOpen, nav.stack.first(), onPick = { parkFocus(); menuOpen = false; nav.top(it) }, onClose = { parkFocus(); menuOpen = false })
         }
     }

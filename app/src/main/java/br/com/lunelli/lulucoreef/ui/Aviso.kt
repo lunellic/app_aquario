@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -110,7 +111,8 @@ fun AvisoComDesfazer(vm: MainViewModel, modifier: Modifier = Modifier) {
         if (a != null) {
             val forma = RoundedCornerShape(18.dp)
             Row(
-                Modifier.padding(bottom = 6.dp).widthIn(min = 360.dp, max = 620.dp).heightIn(min = 68.dp).clip(forma).background(Luluco.SolidHigh)
+                // sombra para destacar do que esta embaixo, agora que o aviso fica por cima da tela
+                Modifier.widthIn(min = 360.dp, max = 620.dp).heightIn(min = 68.dp).shadow(14.dp, forma).clip(forma).background(Luluco.SolidHigh)
                     .border(1.dp, Luluco.Pool.copy(alpha = 0.45f), forma).padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
                     .testTag("aviso").semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
