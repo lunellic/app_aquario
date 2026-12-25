@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 const assertEquals = (a: unknown, b: unknown) => assert.deepStrictEqual(a, b);
-import { localToMs } from "../../supabase/functions/_shared/rules.ts";
+import { localToMs } from "../rules.ts";
 import { eventosDesejados, idDoEvento } from "./eventos.ts";
 
 const AGORA = localToMs("2026-12-04", "13:30"); // sexta

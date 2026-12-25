@@ -1,14 +1,9 @@
 name: Agenda Google
 
-# Espelha as rotinas do app na agenda "AQUÁRIO" do Google Agenda do Lucas, de 15 em 15 minutos. O painel pessoal
-# do Lucas le essa agenda. Ver tools/agenda/. Log publico: so contagens.
+# Reserva, so a mao: espelha as rotinas do app na agenda "AQUÁRIO" do Google Agenda do Lucas. No dia a dia quem
+# faz isso e a Edge Function `agenda` (supabase/cron.sql). Log publico: so contagens.
 on:
-  schedule:
-    - cron: '11,26,41,56 * * * *'
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['tools/agenda/**', 'supabase/functions/_shared/rules.ts', '.github/workflows/agenda.yml']
 
 concurrency:
   group: agenda-google
@@ -23,8 +18,6 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Testes
-        run: deno test tools/agenda/
       - name: Sincronizar
         if: github.ref == 'refs/heads/main'
         run: deno run --allow-net --allow-env tools/agenda/sincronizar.ts

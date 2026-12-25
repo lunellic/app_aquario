@@ -2,7 +2,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ANALYSIS_REQUEST, askClaude, askClaudeTurns, CHAT_RULES, checkLimit, CONSULTOR_REQUEST, CORS, json, LimitError } from "../_shared/ai.ts";
 import { loadCtx, summarize } from "../_shared/context.ts";
-import { CHAT_RULES_CLEANERSON, gatilhos, notasNoContexto, pedidoEspontaneo, PERSONA, separarNotas } from "../_shared/cleanerson.ts";
+import { CHAT_RULES_CLEANERSON, gatilhos, notasNoContexto, pedidoEspontaneo, PERSONA, saudadeDeReserva, separarNotas } from "../_shared/cleanerson.ts";
 import { local, ms, type Row } from "../_shared/rules.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
@@ -11,28 +11,39 @@ const smartModel = () => Deno.env.get("ANTHROPIC_MODEL_SMART") || "claude-sonnet
 
 /**
  * Cleanerson fala sozinho: na checagem diaria (com busca de novidade) ou quando o Lucas volta depois
- * de 2 dias sem abrir o app. Fica UMA mensagem espontanea pendente: se ja existe uma nao lida, ela e
+ * de 24 horas sem abrir o app. Fica UMA mensagem espontanea pendente: se ja existe uma nao lida, ela e
  * reescrita no lugar, juntando o que importa. Devolve a mensagem pendente (nova, atualizada ou a de antes).
  */
-async function falarSozinho(db: SupabaseClient, userId: string, now: number, modo: "diaria" | "volta", acessoAnterior: number | null): Promise<Row | null> {
+async function falarSozinho(db: SupabaseClient, service: SupabaseClient, userId: string, now: number, modo: "diaria" | "volta", acessoAnterior: number | null): Promise<Row | null> {
   const { data: st } = await db.from("assistant_state").select("*").eq("user_id", userId).maybeSingle();
   const { data: pend } = await db.from("assistant_messages").select("*").eq("user_id", userId).eq("tipo", "espontanea")
     .is("lida_em", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(1);
   const pendente = (pend ?? [])[0] ?? null;
-  // na volta, se ja tem recado fresquinho (da checagem de hoje), nao gasta outra chamada
-  if (modo === "volta" && pendente && now - ms(pendente.updated_at) < 12 * 3600_000) return pendente;
+  // Na volta ele puxa conversa nova, com saudade. So vale o recado que ja esta esperando se foi escrito
+  // quando o Lucas ja estava fora ha um dia (ai a saudade ja esta nele).
+  const sumiuDesde = acessoAnterior ?? (st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null);
+  if (modo === "volta" && pendente && sumiuDesde && ms(pendente.updated_at) - sumiuDesde >= DIA_MS && now - ms(pendente.updated_at) < 12 * 3600_000) return pendente;
 
   const ctx = await loadCtx(db, userId, now);
   const assuntos = (st?.assuntos ?? {}) as Record<string, string>;
-  const g = gatilhos(ctx, now, acessoAnterior ?? (st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null), assuntos);
-  if (modo === "volta" && !g.some((x) => x.chave.startsWith("ausencia"))) return pendente;
+  const g = gatilhos(ctx, now, sumiuDesde, assuntos);
+  const sumiu = g.some((x) => x.chave === "ausencia_app");
+  if (modo === "volta" && !sumiu) return pendente;
 
   const { data: notas } = await db.from("assistant_notes").select("texto").eq("user_id", userId).is("deleted_at", null).order("created_at").limit(80);
   const context = `${summarize(ctx, now)}\n${notasNoContexto(notas ?? [])}`;
   const buscar = modo === "diaria";
-  const bruto = await askClaudeTurns(context, [{ role: "user", content: pedidoEspontaneo(g, pendente?.texto ?? null, buscar) }], 700,
-    { model: smartModel(), web: buscar, buscas: 2, persona: PERSONA });
-  const { texto } = separarNotas(bruto);
+  let texto = "";
+  try {
+    if (modo === "volta") await checkLimit(service, userId);
+    texto = separarNotas(await askClaudeTurns(context, [{ role: "user", content: pedidoEspontaneo(g, pendente?.texto ?? null, buscar) }], 700,
+      { model: smartModel(), web: buscar, buscas: 2, persona: PERSONA, rapido: modo === "volta" })).texto; // na volta ele esta esperando na tela
+  } catch (e) {
+    // com saudade ele fala de qualquer jeito; sem ausencia, o recado do dia pode falhar
+    if (!sumiu) throw e;
+    console.error("cleanerson: recado de reserva", e);
+  }
+  if (sumiu && (!texto || /^NADA\.?$/i.test(texto.trim()))) texto = saudadeDeReserva(g, Math.max(1, Math.floor((now - sumiuDesde!) / DIA_MS)), now);
 
   const agora = new Date(now).toISOString();
   const novos: Record<string, string> = { ...assuntos };
@@ -40,17 +51,29 @@ async function falarSozinho(db: SupabaseClient, userId: string, now: number, mod
   await db.from("assistant_state").upsert({ user_id: userId, updated_at: agora, ultima_checagem: local(now).date, assuntos: novos });
 
   if (!texto || /^NADA\.?$/i.test(texto.trim())) return pendente;
-  if (pendente) {
+  if (pendente && !sumiu) {
     // created_at anda junto para a mensagem aparecer no fim da conversa
     const { data } = await db.from("assistant_messages").update({ texto, updated_at: agora, created_at: agora }).eq("id", pendente.id).select("*").single();
     return data;
   }
-  // recado novo vai para a conversa aberta mais recente (ou abre uma)
-  const { data: convs } = await db.from("assistant_conversations").select("id").eq("user_id", userId).is("deleted_at", null)
-    .eq("aberta", true).order("updated_at", { ascending: false }).limit(1);
-  let conversaId = (convs ?? [])[0]?.id ?? null;
+  // Recado novo: na conversa aberta se ela for das ultimas 24 horas; senao (ou com saudade) ele comeca outra.
+  let conversaId: string | null = null;
+  if (!sumiu) {
+    const { data: convs } = await db.from("assistant_conversations").select("id").eq("user_id", userId).is("deleted_at", null)
+      .eq("aberta", true).gt("updated_at", new Date(now - DIA_MS).toISOString()).order("updated_at", { ascending: false }).limit(1);
+    conversaId = (convs ?? [])[0]?.id ?? null;
+  }
+  // o recado que ele nao chegou a ler da lugar ao novo, na mesma conversa se ela so tinha isso
+  if (pendente) {
+    await db.from("assistant_messages").update({ deleted_at: agora, updated_at: agora }).eq("id", pendente.id);
+    if (pendente.conversa_id) {
+      const { count } = await db.from("assistant_messages").select("id", { count: "exact", head: true }).eq("conversa_id", pendente.conversa_id).is("deleted_at", null);
+      if (!count) conversaId = pendente.conversa_id;
+    }
+  }
   if (!conversaId) {
-    const { data: nova } = await db.from("assistant_conversations").insert({ user_id: userId, titulo: "Recados do Cleanerson" }).select("id").single();
+    const dia = local(now).date.split("-").reverse().slice(0, 2).join("/");
+    const { data: nova } = await db.from("assistant_conversations").insert({ user_id: userId, titulo: `${sumiu ? "Saudade" : "Recado"}, ${dia}` }).select("id").single();
     conversaId = nova?.id ?? null;
   }
   const { data } = await db.from("assistant_messages").insert({ user_id: userId, de: "cleanerson", tipo: "espontanea", texto, conversa_id: conversaId }).select("*").single();
@@ -82,7 +105,7 @@ Deno.serve(async (req) => {
           const { data: st } = await service.from("assistant_state").select("ultima_checagem").eq("user_id", t.user_id).maybeSingle();
           if (st?.ultima_checagem === local(now).date) { results[t.user_id] = "já checou hoje"; continue; }
           await checkLimit(service, t.user_id);
-          const m = await falarSozinho(service, t.user_id, now, "diaria", null);
+          const m = await falarSozinho(service, service, t.user_id, now, "diaria", null);
           results[t.user_id] = m ? "mensagem pendente" : "nada a dizer";
         } catch (e) {
           console.error("cleanerson diaria", e);
@@ -104,16 +127,16 @@ Deno.serve(async (req) => {
     const action = String(body.action ?? "");
     if (!["analise", "pergunta", "saude", "especie", "consultor", "chat", "abrir", "conversa"].includes(action)) return json({ error: "Ação inválida." }, 400);
 
-    // O app do iPhone abriu: anota a visita e, se ele sumiu 2 dias ou mais, o Cleanerson reage.
+    // O app do iPhone abriu: anota a visita e, se ele sumiu 24 horas ou mais, o Cleanerson puxa conversa.
     if (action === "abrir") {
       const now = Date.now();
       const { data: st } = await db.from("assistant_state").select("ultimo_acesso_app").eq("user_id", userId).maybeSingle();
       const antes = st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null;
       await db.from("assistant_state").upsert({ user_id: userId, ultimo_acesso_app: new Date(now).toISOString(), updated_at: new Date(now).toISOString() });
       let mensagem: Row | null = null;
-      if (antes && now - antes >= 2 * DIA_MS) {
-        try { await checkLimit(service, userId); mensagem = await falarSozinho(db, userId, now, "volta", antes); }
-        catch (e) { if (e instanceof LimitError) throw e; console.error("cleanerson volta", e); }
+      if (antes && now - antes >= DIA_MS) {
+        try { mensagem = await falarSozinho(db, service, userId, now, "volta", antes); }
+        catch (e) { console.error("cleanerson volta", e); }
       }
       if (!mensagem) {
         const { data: pend } = await db.from("assistant_messages").select("*").eq("tipo", "espontanea").is("lida_em", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(1);

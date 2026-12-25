@@ -3,7 +3,7 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
-select cron.unschedule(jobname) from cron.job where jobname in ('luluco_tick', 'luluco_weekly', 'luluco_backup', 'luluco_cleanerson');
+select cron.unschedule(jobname) from cron.job where jobname in ('luluco_tick', 'luluco_weekly', 'luluco_backup', 'luluco_cleanerson', 'luluco_agenda');
 
 select cron.schedule('luluco_tick', '*/5 * * * *', $job$
   select net.http_post(
@@ -37,4 +37,22 @@ select cron.schedule('luluco_cleanerson', '7 20 * * *', $job$
     headers := '{"Content-Type":"application/json","x-cron-secret":"__CRON_SECRET__"}'::jsonb,
     body := '{"mode":"diaria"}'::jsonb,
     timeout_milliseconds := 120000);
+$job$);
+
+-- Google Agenda: a cada 5 minutos, mas so chama se algo mudou no app nos ultimos 6. Uma vez por hora (aos 2 e poucos
+-- minutos) roda sempre, para virar o dia e marcar o que atrasou.
+select cron.schedule('luluco_agenda', '2-59/5 * * * *', $job$
+  select net.http_post(
+    url := '__FUNCTIONS_URL__/agenda',
+    headers := '{"Content-Type":"application/json","x-cron-secret":"__CRON_SECRET__"}'::jsonb,
+    body := '{}'::jsonb,
+    timeout_milliseconds := 120000)
+  where extract(minute from now()) < 5
+     or exists (select 1 from public.routines where synced_at > now() - interval '6 minutes')
+     or exists (select 1 from public.routine_logs where synced_at > now() - interval '6 minutes')
+     or exists (select 1 from public.water_tests where synced_at > now() - interval '6 minutes')
+     or exists (select 1 from public.water_changes where synced_at > now() - interval '6 minutes')
+     or exists (select 1 from public.products where synced_at > now() - interval '6 minutes')
+     or exists (select 1 from public.param_ranges where synced_at > now() - interval '6 minutes')
+     or exists (select 1 from public.health_cases where synced_at > now() - interval '6 minutes');
 $job$);

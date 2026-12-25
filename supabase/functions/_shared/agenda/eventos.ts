@@ -8,7 +8,7 @@
 // dados em extendedProperties.private (ver `privado`): app, rotina_id, tipo, recorrencia, status,
 // data, produto e dose. As regras de "quando vence" e "o que conta como feito" sao as mesmas do
 // servidor e do tablet (supabase/functions/_shared/rules.ts).
-import { addDays, DAY_MS, doseFor, dueOn, formatDose, local, localToMs, ms, registroDe, type Row } from "../../supabase/functions/_shared/rules.ts";
+import { addDays, DAY_MS, doseFor, dueOn, formatDose, local, localToMs, ms, registroDe, type Row } from "../rules.ts";
 
 export const APP = "luluco-reef";
 export const DIAS_ANTES = 14;

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { localToMs } from "../../supabase/functions/_shared/rules.ts";
+import { localToMs } from "../rules.ts";
 import { eventoDaSaude, WIDGET } from "./saude.ts";
 
 const AGORA = localToMs("2026-12-15", "10:00");

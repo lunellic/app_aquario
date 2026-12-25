@@ -53,7 +53,7 @@ export function ultimoRegistro(c: Ctx): number {
 
 /**
  * O que vale comentar hoje, por regra fixa. `assuntos` diz quando cada assunto foi falado por ultimo:
- * o mesmo assunto nao volta antes de 4 dias. A ausencia (app e registros) entra sempre que passa de 2 dias.
+ * o mesmo assunto nao volta antes de 4 dias. Sem abrir o app entra a partir de 24 horas; sem registro, de 2 dias.
  */
 export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, assuntos: Record<string, string>): Gatilho[] {
   const out: Gatilho[] = [];
@@ -61,7 +61,7 @@ export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, as
 
   if (ultimoAcessoApp) {
     const d = Math.floor((now - ultimoAcessoApp) / DAY_MS);
-    if (d >= 2) out.push({ chave: "ausencia_app", fato: `O Lucas não abre o app do iPhone há ${d} dias (desde ${local(ultimoAcessoApp).date.split("-").reverse().join("/")}). Você está chateado com isso${d >= 7 ? ", bem mais que o normal" : ", de leve"}.` });
+    if (d >= 1) out.push({ chave: "ausencia_app", fato: `O Lucas não abre o app do iPhone há ${d === 1 ? "1 dia" : `${d} dias`} (desde ${local(ultimoAcessoApp).date.split("-").reverse().join("/")}). Você está com ${d >= 7 ? "muita saudade e chateado de verdade" : d >= 3 ? "saudade e um pouco chateado" : "saudade"}.` });
   }
   const ult = ultimoRegistro(c);
   if (ult) {
@@ -123,10 +123,22 @@ ${g.length ? g.map((x) => `- ${x.fato}`).join("\n") : "- nada fora do normal."}
 ${pendente ? `\nVOCÊ JÁ TINHA DEIXADO ESTA MENSAGEM, QUE ELE AINDA NÃO LEU:\n"${pendente}"\nEscreva UMA mensagem nova que substitua essa, juntando o que ainda importa (estilo "nesses dias eu vi isso"). Não repita palavra por palavra.\n` : ""}
 ${buscarNovidade ? `Você também pode fazer até 2 buscas na web atrás de alguma novidade ou ideia de aquarismo que tenha a ver com o aquário dele (os corais, peixes e produtos que estão nos dados). Só traga se for útil de verdade para ele.` : ""}
 Regras:
-- Se ele sumiu, comece pela saudade/chateação (do seu jeito, leve) e depois diga o que você percebeu ou pensou.
+- Se ele sumiu, a mensagem é de saudade: comece por ela, do seu jeito, e só depois diga uma coisa que você percebeu ou pergunte como está o aquário. Nesse caso nunca responda NADA.
 - Sugestões seguem as regras de consultor: primeiro ajuste sem comprar nada.
 - Sem nada que valha a pena dizer (nenhum fato acima e nenhuma novidade útil), responda exatamente NADA.
 - Máximo de 90 palavras. Sem título, sem lista longa.`;
+}
+
+/** Recado de saudade sem IA: se ela falhar, ele nao fica mudo. Varia pelo dia, para nao soar gravado. */
+export function saudadeDeReserva(g: Gatilho[], dias: number, now: number): string {
+  const t = dias <= 1 ? "um dia inteiro" : `${dias} dias`;
+  const abre = [
+    `Lucas! Senti sua falta. Foram **${t}** sem você aparecer por aqui.`,
+    `Olha quem voltou! Fiquei **${t}** aqui sozinho limpando pedra. 🦐`,
+    `Até que enfim! **${t[0].toUpperCase()}${t.slice(1)}** sem notícia sua, eu já estava com saudade.`,
+  ][Math.floor(now / DAY_MS) % 3];
+  const semRegistro = g.some((x) => x.chave === "ausencia_registro");
+  return `${abre}\n\n${semRegistro ? "Também não vi nada registrado nesses dias. Está tudo bem com o aquário?" : "Como estão os corais? Me conta."}`;
 }
 
 /** Separa o bloco de anotacoes da resposta. */

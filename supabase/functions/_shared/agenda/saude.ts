@@ -8,7 +8,7 @@
 // o de ontem sai na mesma rodada, como qualquer evento que não é mais desejado.
 //
 // A nota é a mesma healthScore() do servidor e do tablet (supabase/functions/_shared/rules.ts).
-import { addDays, healthScore, LABEL, local, ms, statusOf, type Row } from "../../supabase/functions/_shared/rules.ts";
+import { addDays, healthScore, LABEL, local, ms, statusOf, type Row } from "../rules.ts";
 import { APP, type Evento, idDoEvento } from "./eventos.ts";
 
 export const PARAMS = ["kh", "ca", "mg", "no3", "po4"];

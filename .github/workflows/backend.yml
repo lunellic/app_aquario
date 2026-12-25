@@ -26,7 +26,7 @@ jobs:
       - name: Checagem de tipos e testes das regras do servidor
         working-directory: supabase/functions
         run: |
-          deno check assistant/index.ts notifier/index.ts
+          deno check assistant/index.ts notifier/index.ts agenda/index.ts
           deno test _shared/
 
   deploy:
@@ -37,6 +37,9 @@ jobs:
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
       NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+      GDRIVE_SA_JSON: ${{ secrets.GDRIVE_SA_JSON }}
+      # agenda AQUARIO da conta do Lucas. O id sozinho nao da acesso a nada
+      AGENDA_ID: 32d791c71a4c81d2d28a4c23a378c01238cea28388debf32e9549f7101952399@group.calendar.google.com
     steps:
       - uses: actions/checkout@v4
 
@@ -87,6 +90,7 @@ jobs:
         run: |
           supabase functions deploy assistant --project-ref "$PROJECT_REF" --no-verify-jwt --yes
           supabase functions deploy notifier --project-ref "$PROJECT_REF" --no-verify-jwt --yes
+          supabase functions deploy agenda --project-ref "$PROJECT_REF" --no-verify-jwt --yes
 
       - name: Chaves dos avisos no iPhone (Web Push), geradas uma vez só
         if: steps.check.outputs.go == 'true'
@@ -117,6 +121,8 @@ jobs:
             [ -n "$RESEND_API_KEY" ] && echo "RESEND_API_KEY=$RESEND_API_KEY"
             [ -n "$NTFY_TOPIC" ] && echo "NTFY_TOPIC=$NTFY_TOPIC"
             echo "ANTHROPIC_MODEL=claude-haiku-5-5"
+            # conta de servico em uma linha so, entre aspas simples (o JSON nao tem aspas simples)
+            if [ -n "$GDRIVE_SA_JSON" ]; then printf "GOOGLE_SA_JSON='%s'\n" "$(printf '%s' "$GDRIVE_SA_JSON" | jq -c .)"; echo "AGENDA_ID=$AGENDA_ID"; fi
           } > /tmp/fn.env
           supabase secrets set --project-ref "$PROJECT_REF" --env-file /tmp/fn.env --yes
           rm -f /tmp/fn.env

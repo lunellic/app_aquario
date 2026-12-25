@@ -36,20 +36,24 @@ type Turn = { role: "user" | "assistant"; content: string };
  * Conversa com varios turnos. O contexto vai no primeiro turno do usuario. `opts.web` liga a busca
  * na web (para pesquisar um produto novo); se a API recusar a ferramenta, tenta de novo sem ela.
  */
-export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: number, opts: { model?: string; web?: boolean; persona?: string; buscas?: number } = {}): Promise<string> {
+export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: number, opts: { model?: string; web?: boolean; persona?: string; buscas?: number; rapido?: boolean } = {}): Promise<string> {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("ANTHROPIC_API_KEY não configurada nas Edge Functions.");
   const model = opts.model || Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
-  const msgs: { role: string; content: unknown }[] = turns.map((t, i) => (i === 0 ? { role: t.role, content: `DADOS REGISTRADOS NO APP:\n${context}\n\nPEDIDO:\n${t.content}` } : t));
+  const msgs: { role: string; content: unknown }[] = turns.map((t, i) => (i === 0 && t.role === "user" ? { role: t.role, content: `DADOS REGISTRADOS NO APP:\n${context}\n\nPEDIDO:\n${t.content}` } : t));
   // a conversa precisa comecar pelo usuario e alternar
   if (msgs[0]?.role !== "user") msgs.unshift({ role: "user", content: `DADOS REGISTRADOS NO APP:\n${context}` });
-  const call = async (web: boolean) => {
+  // O Sonnet 5.5 pensa antes de escrever, e o pensamento gasta do mesmo max_tokens. Com 700, ele pensava ate o
+  // fim e a resposta vinha vazia (o recado diario do Cleanerson nunca chegou por isso) ou cortada no meio.
+  const FOLGA_PENSAR = 4000;
+  const call = async (web: boolean, semPensar = false) => {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
       body: JSON.stringify({
         model,
-        max_tokens: Math.min(maxTokens, 2500),
+        max_tokens: Math.min(maxTokens, 2500) + FOLGA_PENSAR,
+        ...(semPensar && model.startsWith("claude-sonnet-5-5") ? { thinking: { type: "between_tools" } } : {}),
         // a persona (Cleanerson) vem antes; as regras fixas do consultor continuam valendo
         system: opts.persona ? `${opts.persona}\n\n${SYSTEM_PROMPT}` : SYSTEM_PROMPT,
         messages: msgs,
@@ -60,8 +64,9 @@ export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: 
     return { res, body };
   };
   const web = !!opts.web;
-  let { res, body } = await call(web);
-  if (!res.ok && web && res.status === 400) ({ res, body } = await call(false));
+  const turnos = msgs.length;
+  let { res, body } = await call(web, opts.rapido);
+  if (!res.ok && web && res.status === 400) ({ res, body } = await call(false, opts.rapido));
   if (!res.ok) throw new Error(`Anthropic ${res.status}: ${body?.error?.message ?? "erro"}`);
   const pedacos = (b: { content?: { type: string; text?: string }[] }) => (b.content ?? []).filter((x) => x.type === "text").map((x) => x.text ?? "").join("");
   let text = pedacos(body);
@@ -74,7 +79,13 @@ export async function askClaudeTurns(context: string, turns: Turn[], maxTokens: 
     text += pedacos(body);
   }
   text = text.trim();
-  if (!text) throw new Error("A IA devolveu resposta vazia.");
+  if (!text) {
+    // uma segunda chance, sem busca e sem pensar antes
+    msgs.splice(turnos);
+    ({ res, body } = await call(false, true));
+    text = res.ok ? pedacos(body).trim() : "";
+  }
+  if (!text) throw new Error(`A IA devolveu resposta vazia (${body?.stop_reason ?? res.status}).`);
   return text;
 }
 
