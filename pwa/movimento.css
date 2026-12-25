@@ -20,6 +20,23 @@
 .cks.na-linha { position: absolute; inset: -2px; width: auto; height: auto; padding: 4px; border-radius: inherit; background: var(--card); transition: opacity .25s; }
 .cks.na-linha.vai { opacity: 0; }
 
+/* ---------------------------------------------------------------- pergunta do app, no lugar da caixa do navegador */
+dialog.pergunta {
+  margin: auto; padding: 20px; width: min(340px, calc(100vw - 40px)); border: 1px solid #2B4469; border-radius: 22px;
+  background: linear-gradient(180deg, #132C4D, #0D213D); color: var(--creme); box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+  transition: transform .26s cubic-bezier(.22, 1.12, .36, 1), opacity .18s;
+}
+dialog.pergunta::backdrop { background: rgba(2, 8, 18, .55); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: opacity .18s; }
+@starting-style { dialog.pergunta[open] { opacity: 0; transform: scale(.94); } dialog.pergunta[open]::backdrop { opacity: 0; } }
+dialog.pergunta.sai { opacity: 0; transform: scale(.97); }
+dialog.pergunta.sai::backdrop { opacity: 0; }
+.pergunta-titulo { font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.pergunta .sub { margin: 6px 0 0; }
+.pergunta input { width: 100%; margin-top: 14px; }
+.pergunta .linha-botoes { margin-top: 18px; }
+.pergunta .nao { background: rgba(255, 255, 255, .08); }
+@media (prefers-reduced-motion: reduce) { dialog.pergunta, dialog.pergunta::backdrop { transition: none; } }
+
 /* ---------------------------------------------------------------- avisos em pilha */
 #toast.avs { all: unset; position: fixed; left: 16px; right: 16px; bottom: calc(var(--safe-b) + 76px); height: 0; z-index: 60; font-size: 14px; }
 #toast.avs.alto { bottom: auto; top: calc(var(--safe-t) + 10px); }
@@ -77,6 +94,8 @@ button.trab:not([style*="--p"])::after, #fio.trab:not([style*="--p"])::after { t
 .seg, .seg.chips { display: block; position: relative; }
 .seg-tr { position: relative; display: flex; gap: 2px; width: max-content; min-width: 100%; }
 .seg .seg-item { padding: 8px 12px; min-height: 36px; }
+/* seis abas cabem na largura do iPhone: com 12 px de cada lado, a de Animal saia cortada */
+#r-abas .seg .seg-item, #r-abas.seg .seg-item { padding: 8px 9px; }
 .seg .seg-item.ativo { background: none; color: var(--suave); }
 .seg-cop {
   position: absolute; inset: 0; pointer-events: none; background: var(--creme); color: var(--fundo); font-size: 13px; font-weight: 600;
@@ -204,3 +223,28 @@ main.abrindo > .aba { visibility: hidden; }
   button.segura.aperta { scale: 1; }
 }
 .cubo .sub, .sg-d { font-size: 13px; color: var(--suave); line-height: 1.35; }
+
+/* ---------------------------------------------------------------- computador e iPad deitado
+   O app nasceu para o celular e, numa tela larga, esticava de ponta a ponta. Aqui o conteudo fica no meio,
+   o Inicio ganha duas colunas (parametros de um lado, tarefas de hoje do outro) e a folha vira janela. */
+@media (min-width: 900px) {
+  header, main { padding-left: max(16px, calc((100% - 1080px) / 2)); padding-right: max(16px, calc((100% - 1080px) / 2)); }
+  #aba-painel:not(.hidden) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px 24px; align-items: start; }
+  #aba-painel > * { grid-column: 1; }
+  #aba-painel > .navdia { grid-column: 2; grid-row: 1; align-self: end; margin: 0; }
+  #aba-painel > #hoje { grid-column: 2; grid-row: 2 / span 5; }
+  #aba-registrar, #aba-graficos, #aba-financas, #aba-mais { max-width: 720px; margin-left: auto; margin-right: auto; }
+  nav#abas { left: 50%; right: auto; width: 520px; margin-left: -260px; border: 1px solid var(--borda); border-bottom: 0; border-radius: 22px 22px 0 0; }
+  #ia-bolha { right: max(16px, calc((100% - 1080px) / 2)); }
+  button.fab { right: max(80px, calc((100% - 1080px) / 2 + 64px)); }
+  #cl-janela, #cl-balao { right: max(12px, calc((100% - 1080px) / 2)); }
+  #toast.avs { left: calc(50% - 240px); right: calc(50% - 240px); }
+  #folha-corpo { left: 50%; right: auto; width: 560px; margin-left: -280px; bottom: 5vh; max-height: 86vh; border: 1px solid var(--borda); border-radius: 24px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55); }
+  #folha:not(.aberta) #folha-corpo { transform: translateY(calc(104% + 5vh)); }
+  /* com mouse, o que e clicavel avisa */
+  button:not(:disabled), .clicavel, .chip, .seg-item, .param, summary, select, label.linha-chave { cursor: pointer; }
+}
+@media (min-width: 900px) and (hover: hover) {
+  .item.clicavel:hover { background: rgba(255, 255, 255, 0.03); }
+  .param:hover { border-color: #2B4469; }
+}

@@ -470,7 +470,12 @@ with sync_playwright() as p:
     segura(pg.locator('#folha-conteudo .entrada:has-text("Segunda") button.segura')); W(800)
     ok(len([e for e in db.vivos('health_entries') if e['case_id'] == cid]) == 1, 'apagar entrada nao funcionou')
     foto('caso', True)
-    pg.click('#folha-conteudo .chip:has-text("Recuperado")'); W(800)
+    pg.click('#folha-conteudo .chip:has-text("Recuperado")'); W(400)
+    ok('Recuperado' in pg.inner_text('dialog.pergunta'), 'fechar caso nao perguntou')
+    pg.click('dialog.pergunta .nao'); W(500)
+    c = [c for c in db.t['health_cases'] if c['id'] == cid][0]
+    ok(c['fechado_em'] is None and pg.locator('dialog.pergunta').count() == 0, 'responder nao fechou o caso assim mesmo')
+    pg.click('#folha-conteudo .chip:has-text("Recuperado")'); W(400); pg.click('dialog.pergunta .sim'); W(900)
     c = [c for c in db.t['health_cases'] if c['id'] == cid][0]
     ok(c['fechado_em'] is not None and c['desfecho'] == 'recuperado', 'fechar caso nao gravou')
     ok(pg.locator('#folha-conteudo button:has-text("Adicionar entrada")').count() == 0, 'caso fechado ainda aceita entrada')
@@ -504,7 +509,7 @@ with sync_playwright() as p:
     ok(all(l['recorrencia'] == 'unica' and l['tipo'] == 'outro' and f"[q:{qc[0]['id']}]" in l['instrucao'] and l['horario'] == '20:00' for l in lem), 'lembretes da quarentena mal formados')
     ok('Hoje é o dia 0' in pg.inner_text('#folha-conteudo') and 'Dia a dia do protocolo' in pg.inner_text('#folha-conteudo'), 'detalhe da quarentena sem o plano')
     foto('quarentena_caso', True)
-    pg.click('#folha-conteudo .chip:has-text("Transferido")'); W(1500)
+    pg.click('#folha-conteudo .chip:has-text("Transferido")'); W(400); pg.click('dialog.pergunta .sim'); W(1500)
     ok(len(db.vivos('routines')) == nr, 'fechar a quarentena deveria tirar os 30 lembretes futuros; sobraram %d' % (len(db.vivos('routines')) - nr))
     fechar()
 
@@ -744,6 +749,10 @@ with sync_playwright() as p:
     tm = db.vivos('timers')
     ok(len(tm) == 1 and tm[0]['termina_em'], 'timer nao gravou: ' + toast())
     ok(pg.locator('#mais button:has-text("Cancelar"), #mais button:has-text("Parar"), #mais button:has-text("Encerrar")').count() >= 1 or 'min' in pg.inner_text('#mais'), 'timer nao aparece contando')
+    pg.locator('#mais .chip', has_text='Outro').click(); W(400); pg.fill('dialog.pergunta input', '0'); pg.click('dialog.pergunta .sim'); W(700)
+    ok(len(db.vivos('timers')) == 1 and 'minutos' in toast(), 'timer de 0 minuto passou: ' + toast())
+    pg.locator('#mais .chip', has_text='Outro').click(); W(400); pg.fill('dialog.pergunta input', '45'); pg.keyboard.press('Enter'); W(900)
+    ok(len(db.vivos('timers')) == 2 and '45' in toast(), 'timer digitado nao gravou: ' + toast())
     pg.click('#mais button:has-text("Novo alarme")'); W()
     pg.locator('#folha-conteudo input[type=text]').first.fill('Desligar skimmer') if pg.locator('#folha-conteudo input[type=text]').count() else None
     pg.fill('#folha-conteudo input[type=time]', '21:15'); pg.click('#folha-conteudo button.primary'); W(900)
@@ -869,6 +878,9 @@ with sync_playwright() as p:
     sec('Sair da conta')
     mais('Ajustes')
     pg.click('#mais button:has-text("Sair da conta")'); W(400)
+    pg.keyboard.press('Escape'); W(500)
+    ok(pg.is_visible('#app') and pg.locator('dialog.pergunta').count() == 0, 'Esc na pergunta saiu da conta')
+    pg.click('#mais button:has-text("Sair da conta")'); W(400); pg.click('dialog.pergunta .sim'); W(500)
     ok(pg.is_visible('#login') and not pg.is_visible('#app'), 'sair nao voltou para o login')
     ok(pg.evaluate('localStorage.getItem("luluco_sessao")') is None, 'sessao continuou guardada')
     b.close()

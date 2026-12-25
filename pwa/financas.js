@@ -234,7 +234,7 @@ function linhaLancamento(e) {
   if (quitado) c.appendChild(pilula('paga', ZONA.ideal));
   else if (emAberto(e)) c.appendChild(pilula('a pagar', ZONA.atencao));
   i.appendChild(c);
-  const v = el('div', 'valor-linha', (entrada ? '+ ' : '- ') + dinheiro(e.valor));
+  const v = el('div', 'valor-linha', (entrada ? '+' : '-') + dinheiro(e.valor));
   if (entrada) v.style.color = 'var(--ok)';
   else if (quitado) v.style.color = 'var(--fraco)';
   i.appendChild(v);
@@ -508,7 +508,7 @@ function aCaixinha(caixa) {
     c.appendChild(el('div', 'titulo', e.descricao || formaTexto(e)));
     c.appendChild(el('div', 'sub', `${ddmm(new Date(e.lancado_em).getTime())} · saldo depois: ${dinheiro(saldo)}`));
     i.appendChild(c);
-    const v = el('div', 'valor-linha', (d > 0 ? '+ ' : '- ') + dinheiro(Math.abs(d)));
+    const v = el('div', 'valor-linha', (d > 0 ? '+' : '-') + dinheiro(Math.abs(d)));
     v.style.color = d > 0 ? 'var(--ok)' : 'var(--creme)';
     i.appendChild(v);
     lista.appendChild(i);

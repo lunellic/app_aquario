@@ -26,7 +26,7 @@ function desenharAjustes(caixa) {
   caixa.appendChild(el('h3', null, 'Avisos no iPhone'));
   desenharAvisos(caixa);
   // ---- o que o Cleanerson anotou (carrega sozinho, sem travar o resto da tela)
-  const notas = el('div');
+  const notas = el('div', 'pilha');
   caixa.appendChild(notas);
   desenharNotasCleanerson(notas);
   // ---- aquario
@@ -97,8 +97,8 @@ function desenharAjustes(caixa) {
   // ---- conta
   caixa.appendChild(el('h3', null, 'Conta'));
   const sair = el('button', 'perigo', 'Sair da conta neste celular');
-  sair.onclick = () => {
-    if (!confirm('Sair da conta? Para voltar é só entrar com e-mail e senha.')) return;
+  sair.onclick = async () => {
+    if (!await perguntar('Sair da conta?', 'Para voltar é só entrar com e-mail e senha.', { sim: 'Sim, sair' })) return;
     gravarSessao(null);
     mostrarApp(false);
   };

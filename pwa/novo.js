@@ -628,7 +628,7 @@ async function clFecharAba(id) {
   if (clAtual === id) { const prox = clAbas()[0]; await clIrPara(prox ? prox.id : null); } else clRender();
 }
 async function clApagarConversa(id) {
-  if (!confirm('Apagar esta conversa? O que o Cleanerson anotou continua guardado.')) return;
+  if (!await perguntar('Apagar esta conversa?', 'O que o Cleanerson anotou continua guardado.', { sim: 'Sim, apagar', perigo: true })) return;
   try {
     await clPatchConv(id, { deleted_at: new Date().toISOString(), aberta: false });
     clConversas = (clConversas || []).filter((x) => x.id !== id);
@@ -1133,7 +1133,7 @@ async function desenharNotasCleanerson(caixa) {
   });
   const tudo = el('button', 'mini', 'Limpar tudo');
   tudo.onclick = async () => {
-    if (!confirm(`Apagar todas as anotações do ${CL_NOME}?`)) return;
+    if (!await perguntar(`Apagar todas as anotações do ${CL_NOME}?`, 'Ele esquece o que guardou das conversas.', { sim: 'Sim, apagar', perigo: true })) return;
     try { await apagar(notas.map((n) => n.id)); lista.innerHTML = ''; lista.appendChild(el('div', 'sub', 'Nada anotado ainda.')); } catch (e) { toast(e.message, true); }
   };
   caixa.appendChild(tudo);

@@ -228,8 +228,8 @@ function folhaHabitante(h) {
     if (h.status === 'ativo') {
       [['removido', 'Saiu do aquário'], ['morto', 'Morreu']].forEach(([st, rot]) => {
         const b = el('button', null, rot);
-        b.onclick = () => {
-          if (!confirm(`${h.nome_popular}: ${rot.toLowerCase()} hoje? Sai da lista e fica no histórico.`)) return;
+        b.onclick = async () => {
+          if (!await perguntar(`${h.nome_popular}: ${rot.toLowerCase()} hoje?`, 'Sai da lista e fica no histórico.')) return;
           salvarLinha('livestock', h, { status: st, removido_em: hojeIso() }, 'Movido para o histórico.');
         };
         linha.appendChild(b);
@@ -394,10 +394,10 @@ function folhaProduto(p) {
     const nome = campo(c, 'Nome', p && p.nome, 'text', 'ex.: Supreme Goni');
     const marca = campo(c, 'Marca', p && p.marca, 'text', 'ex.: Chasque');
     c.appendChild(el('div', 'campo-rot', 'Dose do rótulo'));
-    const qtd = campo(c, 'Quantidade', p && p.dose_quantidade, 'numero');
+    const qtd = campo(c, 'Quantidade', p && p.dose_quantidade != null ? String(p.dose_quantidade).replace('.', ',') : '', 'numero');
     const linhaUn = el('div', 'chips');
     c.appendChild(linhaUn);
-    const base = campo(c, 'Para quantos litros', p && p.dose_base_litros, 'numero', 'ex.: 100');
+    const base = campo(c, 'Para quantos litros', p && p.dose_base_litros != null ? String(p.dose_base_litros).replace('.', ',') : '', 'numero', 'ex.: 100');
     const obs = campo(c, 'Observação (opcional)', p && p.observacao);
     const r = () => {
       chips(linhaTipo, TIPOS_PROD, tipo, (v) => { tipo = v; r(); });

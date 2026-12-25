@@ -34,6 +34,7 @@ function campoQuando(c, inicialIso) {
   const dt = document.createElement('input');
   dt.type = 'datetime-local';
   dt.className = 'quando-data';
+  dt.setAttribute('aria-label', 'Data e hora');
   const agora = el('span', 'quando-agora', 'Agora');
   const b = el('button', 'mini', 'Outra data ou hora');
   b.type = 'button';
@@ -256,7 +257,7 @@ function formTpa(c, t, aoSalvar) {
     }
     const em = quando.valor();
     if (!em) { toast('Data inválida.', true); return; }
-    if (l > volume() * 0.5 && !confirm(`${String(l).replace('.', ',')} L é mais da metade do aquário. Confirma?`)) return;
+    if (l > volume() * 0.5 && !await perguntar(`Trocar ${String(l).replace('.', ',')} L?`, 'É mais da metade do aquário.', { sim: 'Sim, registrar' })) return;
     const linha = { feita_em: em, litros: l, sal: texto(marca), salinidade_nova_agua: sg, temperatura_nova_agua: tc, metodo: metodo || null, observacao: texto(obs) };
     const ok = await gravar(async () => {
       if (t) { await atualizar('water_changes', t.id, linha); return; }
@@ -407,7 +408,7 @@ function desenharRegistrar(forcar) {
   // Embaixo do formulario: os ultimos registros daquele tipo (tocar corrige) ou, na aba Animal,
   // os habitantes para registrar uma mudanca. Esta parte se redesenha a cada recarga, porque
   // nao tem nada digitado nela alem da busca, que fica guardada.
-  const ult = el('div');
+  const ult = el('div', 'pilha');
   caixa.appendChild(ult);
   const embaixo = () => {
     ult.innerHTML = '';
@@ -442,7 +443,7 @@ function animaisParaMudar(caixa) {
     if (!todos.length) { lista.appendChild(el('div', 'vazio', q ? 'Nenhum habitante com esse nome.' : 'Nenhum habitante cadastrado.')); return; }
     todos.slice(0, q ? 30 : 12).forEach((h) => {
       const it = el('div', 'item clicavel');
-      it.appendChild(selo('animal', AREA.animal, 30));
+      it.appendChild(seloAnimal(h, 30));
       const c = el('div', 'corpo');
       c.appendChild(el('div', 'titulo', (h.quantidade > 1 ? `${h.quantidade}× ` : '') + h.nome_popular));
       c.appendChild(el('div', 'sub', [rotuloDe(TIPOS_HAB, h.tipo), h.tipo === 'coral' ? rotuloDe(CATEGORIAS, h.categoria) : null].filter(Boolean).join(' · ')));

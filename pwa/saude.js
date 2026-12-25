@@ -262,7 +262,7 @@ function folhaCaso(id) {
       DESFECHOS.forEach(([v, r]) => {
         const b = el('button', 'chip', r);
         b.onclick = async () => {
-          if (!confirm(`Fechar o caso como "${r}"?`)) return;
+          if (!await perguntar(`Fechar o caso como "${r}"?`, 'Dá para reabrir depois.')) return;
           const ok = await gravar(async () => {
             await atualizar('health_cases', cs.id, { fechado_em: new Date().toISOString(), desfecho: v });
             await tirarLembretesDaQuarentena(cs.id);

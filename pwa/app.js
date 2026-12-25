@@ -439,6 +439,51 @@ function fecharFolha() {
   folhaMudou(false);
 }
 
+/**
+ * Pergunta do proprio app, no lugar da caixa cinza do navegador. Devolve uma promessa: true no sim,
+ * false no nao, no toque fora e no Esc. Com `campo` (valor inicial), o sim devolve o que foi digitado.
+ */
+function perguntar(titulo, detalhe, { sim = 'Sim', nao = 'Não', perigo = false, campo = null } = {}) {
+  return new Promise((pronto) => {
+    const d = el('dialog', 'pergunta');
+    d.setAttribute('aria-label', titulo);
+    d.appendChild(el('div', 'pergunta-titulo', titulo));
+    if (detalhe) d.appendChild(el('div', 'sub', detalhe));
+    let i = null;
+    if (campo != null) {
+      i = el('input');
+      i.type = 'number';
+      i.inputMode = 'numeric';
+      i.value = campo;
+      i.setAttribute('aria-label', titulo);
+      d.appendChild(i);
+    }
+    let acabou = false;
+    const fim = (sinal) => {
+      if (acabou) return;
+      acabou = true;
+      d.classList.add('sai');
+      setTimeout(() => { d.close(); d.remove(); }, 180);
+      pronto(sinal ? (i ? i.value : true) : false);
+    };
+    const l = el('div', 'linha-botoes');
+    const n = el('button', 'nao', nao);
+    const s = el('button', perigo ? 'sim perigo' : 'sim primary', sim);
+    n.onclick = () => fim(false);
+    s.onclick = () => fim(true);
+    l.appendChild(n);
+    l.appendChild(s);
+    d.appendChild(l);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); fim(false); });
+    d.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopPropagation(); if (i && e.key === 'Enter' && e.target === i) { e.preventDefault(); fim(true); } });
+    d.addEventListener('click', (e) => { if (e.target === d) fim(false); });
+    document.body.appendChild(d);
+    d.showModal();
+    (i || s).focus({ preventScroll: true });
+    if (i) i.select();
+  });
+}
+
 function hhmm(ms) {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -985,7 +1030,15 @@ async function iniciar() {
 }
 
 function ligarDias() {
-  const mudar = (n) => { deslocDia = Math.max(-DIAS_ATRAS, Math.min(DIAS_FRENTE, n)); desenharHoje(); };
+  // Um dia com menos tarefas encurta a pagina, e com ela rolada ate embaixo as setas fugiam do dedo.
+  // A lista guarda a altura que falta para a barra do dia ficar parada no lugar.
+  const mudar = (n) => {
+    const barra = $('#dia-prox').parentElement, lista = $('#hoje'), y = barra.getBoundingClientRect().top;
+    lista.style.minHeight = '';
+    deslocDia = Math.max(-DIAS_ATRAS, Math.min(DIAS_FRENTE, n)); desenharHoje();
+    const falta = barra.getBoundingClientRect().top - y;
+    if (falta > 1) { lista.style.minHeight = `${lista.offsetHeight + falta}px`; window.scrollBy({ top: falta, behavior: 'instant' }); }
+  };
   $('#dia-ant').onclick = () => mudar(deslocDia - 1);
   $('#dia-prox').onclick = () => mudar(deslocDia + 1);
   $('#dia-rotulo').onclick = () => mudar(0);
@@ -1028,8 +1081,8 @@ function ligar() {
   // o topo encolhe quando a pagina rola
   const cab = document.querySelector('header');
   window.addEventListener('scroll', () => cab.classList.toggle('rolou', window.scrollY > 24), { passive: true });
-  $('#recarregar').appendChild(icone('recarregar', 'currentColor', 20));
   $('#recarregar').textContent = '';
+  $('#recarregar').appendChild(icone('recarregar', 'currentColor', 20));
   $('#recarregar').onclick = async () => { ocupado(true); try { await recarregar(); toast('Atualizado.'); } catch (e) { toast(e.message, true); } finally { ocupado(false); } };
   $('#folha-fechar').onclick = fecharFolha;
   $('#folha-fundo').onclick = fecharFolha;

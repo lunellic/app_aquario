@@ -77,9 +77,12 @@ function montarRelogios(caixa, timers, alarmes, erro) {
   };
   REL_PRESETS.forEach((m) => { const b = el('button', 'chip', `${m} min`); b.onclick = () => iniciar(m); pre.appendChild(b); });
   const outro = el('button', 'chip', 'Outro');
-  outro.onclick = () => {
-    const v = Number(prompt('Quantos minutos?', '30'));
+  outro.onclick = async () => {
+    const r = await perguntar('Timer de quantos minutos?', null, { sim: 'Começar', nao: 'Cancelar', campo: 30 });
+    if (r === false) return;
+    const v = Number(r);
     if (v > 0 && v <= 24 * 60) iniciar(Math.round(v));
+    else toast('Escolha de 1 a 1440 minutos.', true);
   };
   pre.appendChild(outro);
   ct.appendChild(pre);

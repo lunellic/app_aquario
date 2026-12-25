@@ -69,6 +69,7 @@ function desenharGrafico(series, dias, mostrarFaixa) {
   const pct = (v, total) => `${(v / total) * 100}%`;
   // tudo que foi desenhado, para a leitura por toque achar o ponto mais proximo
   const marcados = [];
+  const pontas = [];
 
   series.forEach((s) => {
     if (!s.pontos.length) return;
@@ -139,7 +140,19 @@ function desenharGrafico(series, dias, mostrarFaixa) {
     marca.style.top = pct(y(ultimo.v), A);
     marca.style.color = series.length > 1 ? s.cor : 'var(--creme)';
     caixa.appendChild(marca);
+    pontas.push({ no: marca, y: y(ultimo.v) / A });
   });
+
+  // varios parametros no mesmo desenho: quando as linhas terminam perto, um valor cobria o outro.
+  // Afasta so o necessario (18 px de rotulo em 130 px de desenho) e segura dentro da caixa.
+  if (pontas.length > 1) {
+    const passo = 18 / 130;
+    pontas.sort((a, b) => a.y - b.y);
+    pontas.forEach((m, i) => { if (i) m.y = Math.max(m.y, pontas[i - 1].y + passo); });
+    let teto = 1 - passo / 2;
+    for (let i = pontas.length - 1; i >= 0; i--) { pontas[i].y = Math.min(pontas[i].y, teto); teto = pontas[i].y - passo; }
+    pontas.forEach((m) => { m.no.style.top = pct(m.y, 1); });
+  }
 
   caixa.insertBefore(svg, caixa.firstChild);
   ligarLeitura(caixa, svg, marcados);
