@@ -36,6 +36,10 @@ Só inclua os campos que mudam. Dose só a da bula; sem certeza, deixe dose_quan
 
 export interface Gatilho { chave: string; fato: string }
 
+/** Dias sem abrir o app: com 2 ele puxa conversa no balao; com 3 vai um aviso para o iPhone (escolha do Lucas, 25/12/2026). */
+export const SAUDADE_DIAS = 2;
+export const AVISO_DIAS = 3;
+
 /** Quanto um parametro precisa andar em 3 testes seguidos para valer comentario (acima do erro dos kits). */
 const PASSO_MIN: Record<string, number> = { kh: 0.5, ca: 30, mg: 60, salinidade: 0.002, no3: 3, po4: 0.05 };
 const NAO_REPETIR_MS = 4 * DAY_MS;
@@ -53,7 +57,7 @@ export function ultimoRegistro(c: Ctx): number {
 
 /**
  * O que vale comentar hoje, por regra fixa. `assuntos` diz quando cada assunto foi falado por ultimo:
- * o mesmo assunto nao volta antes de 4 dias. Sem abrir o app entra a partir de 24 horas; sem registro, de 2 dias.
+ * o mesmo assunto nao volta antes de 4 dias. Sem abrir o app e sem registro entram a partir de 2 dias.
  */
 export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, assuntos: Record<string, string>): Gatilho[] {
   const out: Gatilho[] = [];
@@ -61,7 +65,7 @@ export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, as
 
   if (ultimoAcessoApp) {
     const d = Math.floor((now - ultimoAcessoApp) / DAY_MS);
-    if (d >= 1) out.push({ chave: "ausencia_app", fato: `O Lucas não abre o app do iPhone há ${d === 1 ? "1 dia" : `${d} dias`} (desde ${local(ultimoAcessoApp).date.split("-").reverse().join("/")}). Você está com ${d >= 7 ? "muita saudade e chateado de verdade" : d >= 3 ? "saudade e um pouco chateado" : "saudade"}.` });
+    if (d >= SAUDADE_DIAS) out.push({ chave: "ausencia_app", fato: `O Lucas não abre o app do iPhone há ${d} dias (desde ${local(ultimoAcessoApp).date.split("-").reverse().join("/")}). Você está com ${d >= 7 ? "muita saudade e chateado de verdade" : d >= 3 ? "saudade e um pouco chateado" : "saudade"}.` });
   }
   const ult = ultimoRegistro(c);
   if (ult) {
@@ -139,6 +143,15 @@ export function saudadeDeReserva(g: Gatilho[], dias: number, now: number): strin
   ][Math.floor(now / DAY_MS) % 3];
   const semRegistro = g.some((x) => x.chave === "ausencia_registro");
   return `${abre}\n\n${semRegistro ? "Também não vi nada registrado nesses dias. Está tudo bem com o aquário?" : "Como estão os corais? Me conta."}`;
+}
+
+/** Aviso no iPhone depois de 3 dias sem abrir o app: o comeco do recado que ja esta esperando, ou um curto. */
+export function textoDoAviso(recado: string | null, dias: number): string {
+  const limpo = (recado ?? "").replace(/```[\s\S]*?```/g, "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  if (!limpo) return `Faz ${dias} dias que você não aparece por aqui. Estou com saudade. Como está o aquário?`;
+  if (limpo.length <= 170) return limpo;
+  const corte = limpo.slice(0, 170), fim = Math.max(corte.lastIndexOf(". "), corte.lastIndexOf("! "), corte.lastIndexOf("? "));
+  return fim > 60 ? corte.slice(0, fim + 1) : corte.replace(/\s+\S*$/, "") + "…";
 }
 
 /** Separa o bloco de anotacoes da resposta. */

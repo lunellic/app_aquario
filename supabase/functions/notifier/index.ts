@@ -4,6 +4,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { ANALYSIS_REQUEST, askClaude, checkLimit, CORS, json } from "../_shared/ai.ts";
 import { loadCtx, summarize } from "../_shared/context.ts";
+import { AVISO_DIAS, textoDoAviso } from "../_shared/cleanerson.ts";
 import { compliance, criticalAlerts, DAY_MS, fmt, healthScore, isNight, LABEL, latest, local, MAIN, ms, numShort, occurrencesOn, reminderText, statusOf, textoDaNoite } from "../_shared/rules.ts";
 // @deno-types="npm:@types/web-push@3.6.4"
 import webpush from "npm:web-push@3.6.7";
@@ -115,6 +116,22 @@ async function tick(service: SupabaseClient, userId: string, now: number): Promi
         }
         sent.push(...fresh.map((o) => `rot|${o.routine.titulo}`));
       }
+    }
+  }
+  // Tres dias sem abrir o app do iPhone: um aviso do Cleanerson, uma vez por sumico, em hora de gente.
+  const hora = local(now).hour;
+  if (pushOn && hora >= 10 && hora < 21) {
+    const { data: st } = await service.from("assistant_state").select("ultimo_acesso_app").eq("user_id", userId).maybeSingle();
+    const ult = st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : 0;
+    const dias = Math.floor((now - ult) / DAY_MS), chave = `saudade|${ult}`;
+    if (ult && dias >= AVISO_DIAS && await firstTime(service, userId, chave)) {
+      const { data: rec } = await service.from("assistant_messages").select("texto").eq("user_id", userId).eq("tipo", "espontanea")
+        .is("lida_em", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(1);
+      try {
+        const r = await pushAll(service, userId, "Cleanerson", textoDoAviso(rec?.[0]?.texto ?? null, dias), "cleanerson", "./#cleanerson");
+        if (!r.ok) throw new Error("web push falhou");
+        sent.push("saudade");
+      } catch (e) { await unmark([chave]); console.error("aviso do Cleanerson", e); }
     }
   }
   // Timer que ja acabou e o tablet nao encerrou (sem internet, desligado): o

@@ -1085,7 +1085,7 @@ function mostrarBalao(texto) {
 
 /**
  * Visita: avisa o servidor que o app abriu (e o que o Cleanerson usa para saber se o Lucas sumiu).
- * Se ele tiver recado, o balao sobe. Sumido ha 24 horas ou mais, os tres pontinhos aparecem enquanto
+ * Se ele tiver recado, o balao sobe. Sumido ha 2 dias ou mais, os tres pontinhos aparecem enquanto
  * ele escreve. No maximo uma visita a cada 20 minutos.
  */
 async function clVisita() {
@@ -1093,7 +1093,7 @@ async function clVisita() {
   clUltimaVisita = Date.now();
   let antes = 0;
   try { antes = Number(localStorage.getItem('cl_visita') || 0); localStorage.setItem('cl_visita', String(Date.now())); } catch (_) { /* sem storage: sem pontinhos */ }
-  const sumiu = antes && Date.now() - antes >= DIA_MS;
+  const sumiu = antes && Date.now() - antes >= 2 * DIA_MS;
   let respondeu = false;
   if (sumiu) setTimeout(() => { if (!respondeu && !assistenteNaFolha()) mostrarBalao(null); }, 900);
   try {

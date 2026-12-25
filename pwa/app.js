@@ -1128,6 +1128,8 @@ function abrirAtalho() {
   history.replaceState(null, '', location.pathname);
   if (h === 'relogios') { abrirRelogios(); return; }
   if (h === 'painel') { abrirAba('painel'); return; }
+  // aviso de saudade no iPhone: abre direto a conversa que ele comecou
+  if (h === 'cleanerson') { clVisita().catch(() => {}).then(() => { if (!clAberta()) clAbrir(); }); return; }
   if (['teste', 'tpa', 'dose', 'nota'].includes(h)) { rAba = h; abrirAba('registrar'); desenharRegistrar(true); }
 }
 window.addEventListener('hashchange', abrirAtalho);

@@ -2,7 +2,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { ANALYSIS_REQUEST, askClaude, askClaudeTurns, CHAT_RULES, checkLimit, CONSULTOR_REQUEST, CORS, json, LimitError } from "../_shared/ai.ts";
 import { loadCtx, summarize } from "../_shared/context.ts";
-import { CHAT_RULES_CLEANERSON, gatilhos, notasNoContexto, pedidoEspontaneo, PERSONA, saudadeDeReserva, separarNotas } from "../_shared/cleanerson.ts";
+import { CHAT_RULES_CLEANERSON, gatilhos, SAUDADE_DIAS, notasNoContexto, pedidoEspontaneo, PERSONA, saudadeDeReserva, separarNotas } from "../_shared/cleanerson.ts";
 import { local, ms, type Row } from "../_shared/rules.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
@@ -11,7 +11,7 @@ const smartModel = () => Deno.env.get("ANTHROPIC_MODEL_SMART") || "claude-sonnet
 
 /**
  * Cleanerson fala sozinho: na checagem diaria (com busca de novidade) ou quando o Lucas volta depois
- * de 24 horas sem abrir o app. Fica UMA mensagem espontanea pendente: se ja existe uma nao lida, ela e
+ * de 2 dias sem abrir o app. Fica UMA mensagem espontanea pendente: se ja existe uma nao lida, ela e
  * reescrita no lugar, juntando o que importa. Devolve a mensagem pendente (nova, atualizada ou a de antes).
  */
 async function falarSozinho(db: SupabaseClient, service: SupabaseClient, userId: string, now: number, modo: "diaria" | "volta", acessoAnterior: number | null): Promise<Row | null> {
@@ -20,9 +20,9 @@ async function falarSozinho(db: SupabaseClient, service: SupabaseClient, userId:
     .is("lida_em", null).is("deleted_at", null).order("created_at", { ascending: false }).limit(1);
   const pendente = (pend ?? [])[0] ?? null;
   // Na volta ele puxa conversa nova, com saudade. So vale o recado que ja esta esperando se foi escrito
-  // quando o Lucas ja estava fora ha um dia (ai a saudade ja esta nele).
+  // quando ele ja estava sumido (ai a saudade ja esta nele).
   const sumiuDesde = acessoAnterior ?? (st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null);
-  if (modo === "volta" && pendente && sumiuDesde && ms(pendente.updated_at) - sumiuDesde >= DIA_MS && now - ms(pendente.updated_at) < 12 * 3600_000) return pendente;
+  if (modo === "volta" && pendente && sumiuDesde && ms(pendente.updated_at) - sumiuDesde >= SAUDADE_DIAS * DIA_MS && now - ms(pendente.updated_at) < 24 * 3600_000) return pendente;
 
   const ctx = await loadCtx(db, userId, now);
   const assuntos = (st?.assuntos ?? {}) as Record<string, string>;
@@ -127,14 +127,14 @@ Deno.serve(async (req) => {
     const action = String(body.action ?? "");
     if (!["analise", "pergunta", "saude", "especie", "consultor", "chat", "abrir", "conversa"].includes(action)) return json({ error: "Ação inválida." }, 400);
 
-    // O app do iPhone abriu: anota a visita e, se ele sumiu 24 horas ou mais, o Cleanerson puxa conversa.
+    // O app do iPhone abriu: anota a visita e, se ele sumiu 2 dias ou mais, o Cleanerson puxa conversa.
     if (action === "abrir") {
       const now = Date.now();
       const { data: st } = await db.from("assistant_state").select("ultimo_acesso_app").eq("user_id", userId).maybeSingle();
       const antes = st?.ultimo_acesso_app ? ms(st.ultimo_acesso_app) : null;
       await db.from("assistant_state").upsert({ user_id: userId, ultimo_acesso_app: new Date(now).toISOString(), updated_at: new Date(now).toISOString() });
       let mensagem: Row | null = null;
-      if (antes && now - antes >= DIA_MS) {
+      if (antes && now - antes >= SAUDADE_DIAS * DIA_MS) {
         try { mensagem = await falarSozinho(db, service, userId, now, "volta", antes); }
         catch (e) { console.error("cleanerson volta", e); }
       }
