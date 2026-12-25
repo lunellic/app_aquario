@@ -6,7 +6,7 @@ App Android (tablet de parede) para acompanhar um aquário marinho: medições, 
 
 - [x] Bloco A (essencial): login com sessão persistente, Room, sincronização offline, Registrar, Histórico, Meu Aquário, Produtos e Rotinas, Painel com alertas, lembretes locais com som, vitrine com bolhas, modo noite
 - [x] Bloco B (acompanhamento): gráficos com projeção, Saúde (casos e entradas com foto), Equipamentos, nota de saúde explicada
-- [x] Bloco C (nuvem e IA): código pronto (Edge Functions `assistant` e `notifier`, cron, telas). **Falta publicar**: depende dos secrets abaixo. Ainda não foi executado contra o projeto real.
+- [x] Bloco C (nuvem e IA): no ar (Edge Functions `assistant` e `notifier`, cron, telas). Publica sozinho pelo workflow "Backend Supabase".
 
 ## Modo quiosque (v0.3)
 
@@ -102,5 +102,5 @@ As regras do servidor (`supabase/functions/_shared/rules.ts`) espelham as do app
 ## Instalar no Fire
 
 1. Configurações > Segurança > ativar "Apps de fontes desconhecidas".
-2. Baixar o APK da página de Releases (o repositório é privado: precisa estar logado no GitHub no navegador Silk) ou copiar por USB.
+2. Baixar o APK da página de Releases (o repositório é público: nada de dado pessoal, senha ou chave aqui) ou copiar por USB.
 3. Abrir o arquivo e instalar.

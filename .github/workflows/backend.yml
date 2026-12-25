@@ -65,6 +65,18 @@ jobs:
           }
           for f in supabase/migrations/*.sql; do run_sql "$f" "$(basename "$f")"; done
 
+      - name: Fechar o cadastro de contas novas
+        if: steps.check.outputs.go == 'true'
+        run: |
+          # O app e de um usuario so e nao tem tela de cadastro. Aberto, quem achasse a chave publica criava uma
+          # conta e gastava a IA e os e-mails. Nao mexe na conta que existe. Para criar outra: painel do Supabase >
+          # Authentication > Users > Add user. O log e publico e a resposta traz a configuracao toda: so sai o sim ou nao.
+          code=$(curl -sS -o /tmp/auth.json -w '%{http_code}' -X PATCH "https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth" \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data '{"disable_signup": true}')
+          fechado=$(jq -r '.disable_signup // false' /tmp/auth.json 2>/dev/null || echo "?")
+          rm -f /tmp/auth.json
+          if [ "$code" -lt 300 ] && [ "$fechado" = "true" ]; then echo "cadastro fechado"; else echo "::warning::cadastro nao foi fechado (HTTP $code)"; fi
+
       - uses: supabase/setup-cli@v1
         if: steps.check.outputs.go == 'true'
         with:
