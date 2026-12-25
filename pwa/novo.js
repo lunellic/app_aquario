@@ -1055,7 +1055,7 @@ function fecharBalao() {
   setTimeout(() => v.remove(), 220);
 }
 /** Balao saindo da bolinha. `texto` null = tres pontinhos (ele esta escrevendo). */
-function mostrarBalao(texto) {
+function mostrarBalao(texto, humor) {
   let v = $('#cl-balao');
   if (!v) {
     v = el('div');
@@ -1066,6 +1066,7 @@ function mostrarBalao(texto) {
   v.innerHTML = '';
   const cab = el('div', 'cl-balao-cab');
   cab.appendChild(el('b', null, CL_NOME));
+  if (humor) cab.appendChild(el('small', 'cl-humor', humor));
   const x = el('button', 'ghost', '×');
   x.setAttribute('aria-label', 'Fechar');
   x.onclick = (e) => { e.stopPropagation(); fecharBalao(); };
@@ -1085,7 +1086,7 @@ function mostrarBalao(texto) {
 
 /**
  * Visita: avisa o servidor que o app abriu (e o que o Cleanerson usa para saber se o Lucas sumiu).
- * Se ele tiver recado, o balao sobe. Sumido ha 2 dias ou mais, os tres pontinhos aparecem enquanto
+ * Se ele tiver recado, o balao sobe. Sumido ha 24 horas ou mais, os tres pontinhos aparecem enquanto
  * ele escreve. No maximo uma visita a cada 20 minutos.
  */
 async function clVisita() {
@@ -1093,16 +1094,17 @@ async function clVisita() {
   clUltimaVisita = Date.now();
   let antes = 0;
   try { antes = Number(localStorage.getItem('cl_visita') || 0); localStorage.setItem('cl_visita', String(Date.now())); } catch (_) { /* sem storage: sem pontinhos */ }
-  const sumiu = antes && Date.now() - antes >= 2 * DIA_MS;
-  let respondeu = false;
+  const sumiu = antes && Date.now() - antes >= DIA_MS;
+  let respondeu = false, humor = null;
   if (sumiu) setTimeout(() => { if (!respondeu && !assistenteNaFolha()) mostrarBalao(null); }, 900);
   try {
     const j = await ia('abrir');
     clPendente = j && j.mensagem && !j.mensagem.lida_em ? j.mensagem : null;
+    humor = (j && j.humor) || null;
   } catch (_) { clPendente = null; }
   respondeu = true;
   clPintarBolha();
-  if (clPendente && !assistenteNaFolha()) setTimeout(() => mostrarBalao(clPendente.texto), sumiu ? 0 : 1200);
+  if (clPendente && !assistenteNaFolha()) setTimeout(() => mostrarBalao(clPendente.texto, humor), sumiu ? 0 : 1200);
   else if (sumiu) fecharBalao();
 }
 

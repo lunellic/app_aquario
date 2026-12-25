@@ -1055,3 +1055,5 @@ html.cl-teclado nav#abas, html.cl-teclado #ia-bolha, html.cl-teclado #cl-balao {
 /* v1.1.4: digitando, a conversa ocupa a tela toda acima do teclado */
 html.cl-teclado #cl-janela { left: 0; right: 0; width: auto; border-radius: 0; border: none; box-shadow: none; transition: none; }
 html.cl-teclado .cl-j-cab { padding-top: calc(var(--safe-t) + 6px); }
+/* humor do Cleanerson no balao: muda com o tempo de sumico */
+.cl-balao-cab .cl-humor { flex: 1; margin-left: 8px; font-size: 13px; opacity: .72; text-align: left; }

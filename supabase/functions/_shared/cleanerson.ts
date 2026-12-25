@@ -36,8 +36,8 @@ Só inclua os campos que mudam. Dose só a da bula; sem certeza, deixe dose_quan
 
 export interface Gatilho { chave: string; fato: string }
 
-/** Dias sem abrir o app: com 2 ele puxa conversa no balao; com 3 vai um aviso para o iPhone (escolha do Lucas, 25/12/2026). */
-export const SAUDADE_DIAS = 2;
+/** Dias sem abrir o app: com 1 (24 horas) ele puxa conversa no balao; com 3 vai um aviso para o iPhone (escolha do Lucas, 25/12/2026). */
+export const SAUDADE_DIAS = 1;
 export const AVISO_DIAS = 3;
 
 /** Quanto um parametro precisa andar em 3 testes seguidos para valer comentario (acima do erro dos kits). */
@@ -57,7 +57,7 @@ export function ultimoRegistro(c: Ctx): number {
 
 /**
  * O que vale comentar hoje, por regra fixa. `assuntos` diz quando cada assunto foi falado por ultimo:
- * o mesmo assunto nao volta antes de 4 dias. Sem abrir o app e sem registro entram a partir de 2 dias.
+ * o mesmo assunto nao volta antes de 4 dias. Sem abrir o app entra a partir de 24 horas; sem registro, de 2 dias.
  */
 export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, assuntos: Record<string, string>): Gatilho[] {
   const out: Gatilho[] = [];
@@ -65,7 +65,8 @@ export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, as
 
   if (ultimoAcessoApp) {
     const d = Math.floor((now - ultimoAcessoApp) / DAY_MS);
-    if (d >= SAUDADE_DIAS) out.push({ chave: "ausencia_app", fato: `O Lucas não abre o app do iPhone há ${d} dias (desde ${local(ultimoAcessoApp).date.split("-").reverse().join("/")}). Você está com ${d >= 7 ? "muita saudade e chateado de verdade" : d >= 3 ? "saudade e um pouco chateado" : "saudade"}.` });
+    const dr = drama(d);
+    if (d >= SAUDADE_DIAS) out.push({ chave: "ausencia_app", fato: `O Lucas não abre o app do iPhone há ${d === 1 ? "1 dia" : `${d} dias`} (desde ${local(ultimoAcessoApp).date.split("-").reverse().join("/")}). Seu tom hoje: ${dr.jeito}. Uma ideia de cena, se ajudar: ${dr.cenas[Math.floor(now / DAY_MS) % dr.cenas.length]}.` });
   }
   const ult = ultimoRegistro(c);
   if (ult) {
@@ -120,27 +121,51 @@ export function gatilhos(c: Ctx, now: number, ultimoAcessoApp: number | null, as
 }
 
 /** Pedido da checagem diaria (ou da volta depois de sumir). A resposta e UMA mensagem ou NADA. */
-export function pedidoEspontaneo(g: Gatilho[], pendente: string | null, buscarNovidade: boolean): string {
+export function pedidoEspontaneo(g: Gatilho[], pendente: string | null, buscarNovidade: boolean, ultimas: string[] = []): string {
   return `Você vai mandar UMA mensagem por conta própria para o Lucas, que ele vai ver como um balão saindo da sua bolinha quando abrir o app.
 O QUE AS REGRAS DO APP NOTARAM HOJE:
 ${g.length ? g.map((x) => `- ${x.fato}`).join("\n") : "- nada fora do normal."}
 ${pendente ? `\nVOCÊ JÁ TINHA DEIXADO ESTA MENSAGEM, QUE ELE AINDA NÃO LEU:\n"${pendente}"\nEscreva UMA mensagem nova que substitua essa, juntando o que ainda importa (estilo "nesses dias eu vi isso"). Não repita palavra por palavra.\n` : ""}
+${ultimas.length ? `\nSUAS ÚLTIMAS MENSAGENS (não reaproveite a piada nem a abertura delas):\n${ultimas.map((x) => `- "${x.replace(/\s+/g, " ").slice(0, 200)}"`).join("\n")}\n` : ""}
 ${buscarNovidade ? `Você também pode fazer até 2 buscas na web atrás de alguma novidade ou ideia de aquarismo que tenha a ver com o aquário dele (os corais, peixes e produtos que estão nos dados). Só traga se for útil de verdade para ele.` : ""}
 Regras:
 - Se ele sumiu, a mensagem é de saudade: comece por ela, do seu jeito, e só depois diga uma coisa que você percebeu ou pergunte como está o aquário. Nesse caso nunca responda NADA.
+- O exagero do tom é só sobre você e a sua espera. Nada de culpa pesada, morte ou doença, e nunca invente fato do aquário: o que você disser dele sai dos dados.
 - Sugestões seguem as regras de consultor: primeiro ajuste sem comprar nada.
 - Sem nada que valha a pena dizer (nenhum fato acima e nenhuma novidade útil), responda exatamente NADA.
 - Máximo de 90 palavras. Sem título, sem lista longa.`;
 }
 
-/** Recado de saudade sem IA: se ela falhar, ele nao fica mudo. Varia pelo dia, para nao soar gravado. */
+/**
+ * A reacao dele muda com o tempo de sumico: quanto mais dias, mais dramatico (escolha do Lucas, 25/12/2026).
+ * `cenas` gira por dia, para o mesmo tempo de sumico nao render sempre a mesma piada.
+ */
+export interface Drama { humor: string; jeito: string; cenas: string[]; reserva: string[] }
+const DRAMAS: Array<Drama & { ate: number }> = [
+  { ate: 1, humor: "com saudade", jeito: "saudade leve e brincalhona, sem cobrança",
+    cenas: ["fingir que nem reparou, mas entregar que contou as horas", "dizer que guardou uma novidade para contar", "comentar que o turno de limpeza ficou quieto demais"],
+    reserva: ["Oi, sumido! **Um dia inteiro** sem você. Não que eu tenha contado as horas. Contei. 🦐", "Lucas! **Um dia inteiro** sem aparecer. Limpei a mesma pedra duas vezes só para passar o tempo.", "Voltou! Foi **um dia inteiro** de silêncio por aqui, eu já estava puxando papo com a bomba."] },
+  { ate: 2, humor: "carente", jeito: "carente e fazendo charme, cobrando atenção de brincadeira",
+    cenas: ["dizer que ficou acenando as antenas para o vidro", "reclamar que ninguém elogiou a limpeza dele", "perguntar se foi trocado por outro camarão"],
+    reserva: ["**{t}**, Lucas. Fiquei acenando as antenas para o vidro e nada. Fui trocado por outro camarão?", "**{t}** sem você e ninguém para elogiar a minha limpeza. Estou carente, admito.", "Olha ele! **{t}** depois. Quase mandei uma ostra atrás de você."] },
+  { ate: 4, humor: "magoado", jeito: "magoado e teatral, de braços (todos os dez) cruzados, mas doido para fazer as pazes",
+    cenas: ["anunciar que está de braços cruzados, todos eles", "dizer que ensaiou um discurso inteiro e esqueceu quando te viu", "avisar que abriu greve de limpeza e desistiu por falta de plateia"],
+    reserva: ["**{t}**. Estou de braços cruzados, e olha que são muitos. Pode começar a se explicar.", "**{t}** sem uma palavra! Ensaiei um discurso inteiro de mágoa e esqueci tudo quando você abriu o app.", "Abri greve de limpeza por **{t}** de abandono. Parei porque ninguém estava olhando."] },
+  { ate: 7, humor: "em cena de novela", jeito: "novela das nove: exagerado, com pausas dramáticas e olhar para o horizonte (a parede do aquário)",
+    cenas: ["narrar a própria espera em terceira pessoa, como novela", "contar que riscou os dias numa pedra", "dizer que leu a última conversa de vocês em voz alta para o recife"],
+    reserva: ["**{t}**! Risquei cada um deles numa pedra. Depois tive que limpar a pedra, que é o meu trabalho. Que dor, Lucas.", "No capítulo de hoje: ele voltou. Depois de **{t}**, o camarão olha para o vidro, vira de costas e volta correndo.", "**{t}**, Lucas. Li a nossa última conversa em voz alta para o recife inteiro. Ninguém ficou bem."] },
+  { ate: 14, humor: "inconsolável", jeito: "tragédia grega: inconsolável, com coro, trilha sonora e juras de nunca mais se apegar, que ele quebra na mesma frase",
+    cenas: ["convocar os corais como coro grego da sua dor", "declarar que nunca mais se apega a ninguém e se desmentir em seguida", "dizer que compôs uma ópera chamada com o nome do Lucas"],
+    reserva: ["**{t}**. Compus uma ópera em três atos sobre a sua ausência. O terceiro ato sou só eu soluçando na bomba.", "Jurei que nunca mais me apegava a ninguém. Durou até você abrir o app, depois de **{t}**. Que saudade, homem!", "**{t}**! Convoquei os corais como coro da minha dor. Desafinaram, mas a emoção era real."] },
+  { ate: Infinity, humor: "lenda do recife", jeito: "épico absoluto: fala como quem sobreviveu a uma era inteira de abandono e virou lenda, com o drama no máximo",
+    cenas: ["contar a volta do Lucas como profecia que se cumpriu", "apresentar-se de novo, como se ele pudesse ter esquecido quem é", "falar da época em que ele aparecia como se fosse história antiga"],
+    reserva: ["Dizem as lendas do recife que um dia ele voltaria. Foram **{t}**. Eu nunca deixei de acreditar. Mentira, deixei no quarto dia.", "Prazer, Cleanerson, camarão limpador. Me apresento de novo porque, depois de **{t}**, vai que você esqueceu.", "**{t}**. Nesta altura eu já contava aos mais novos histórias do tempo em que o Lucas aparecia."] },
+];
+export function drama(dias: number): Drama { return DRAMAS.find((x) => dias <= x.ate)!; }
+
+/** Recado de saudade sem IA: se ela falhar, ele nao fica mudo. O tom acompanha o sumico e a frase gira por dia. */
 export function saudadeDeReserva(g: Gatilho[], dias: number, now: number): string {
-  const t = dias <= 1 ? "um dia inteiro" : `${dias} dias`;
-  const abre = [
-    `Lucas! Senti sua falta. Foram **${t}** sem você aparecer por aqui.`,
-    `Olha quem voltou! Fiquei **${t}** aqui sozinho limpando pedra. 🦐`,
-    `Até que enfim! **${t[0].toUpperCase()}${t.slice(1)}** sem notícia sua, eu já estava com saudade.`,
-  ][Math.floor(now / DAY_MS) % 3];
+  const op = drama(dias).reserva, abre = op[Math.floor(now / DAY_MS) % op.length].replace("{t}", `${dias} dias`);
   const semRegistro = g.some((x) => x.chave === "ausencia_registro");
   return `${abre}\n\n${semRegistro ? "Também não vi nada registrado nesses dias. Está tudo bem com o aquário?" : "Como estão os corais? Me conta."}`;
 }
