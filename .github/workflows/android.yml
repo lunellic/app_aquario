@@ -21,8 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: depois, ref: bloco-print-216, teste: Prints216Test, quando: '20261229.184000' }
-          - { nome: antes, ref: b4e7d26, teste: Prints75Test, quando: '20261119.181500' }
+          - { nome: antes, ref: b4e7d26e4babd4209ffcb3c65e8027bc3855182d, teste: Prints75Test, quando: '20261119.181500' }
     steps:
       - uses: actions/checkout@v4
         with: { path: ferramentas, ref: bloco-print-216 }
